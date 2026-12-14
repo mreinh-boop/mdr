@@ -1,7 +1,7 @@
 /* PDF-eksport av et helt stevne (dokumentasjon for Mattilsynet). */
 import { jsPDF } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
-import { MALER } from './katalog.js'
+import { rundeNavn } from './katalog.js'
 import { fmtDate, today, nowTime, ukedag } from './tid.js'
 import { vurderTemp, statusFor } from './vurdering.js'
 
@@ -11,7 +11,7 @@ const P = (s) => String(s ?? '').replace(/−/g, '-').replace(/≤/g, '<=').repl
 
 function svarPdf(it, a) {
   a = a || {}
-  if (it.t === 'yn') return { t: { ja: 'Ja', nei: 'Nei', ia: 'Ikke aktuelt' }[a.v] || 'Ikke besvart', lvl: a.v === 'nei' ? 'warn' : a.v ? '' : 'none' }
+  if (it.t === 'yn') return { t: (it.ok ? { ja: 'OK', nei: 'AVVIK', ia: 'Ikke aktuelt' } : { ja: 'Ja', nei: 'Nei', ia: 'Ikke aktuelt' })[a.v] || 'Ikke besvart', lvl: a.v === 'nei' ? 'warn' : a.v ? '' : 'none' }
   if (it.t === 'crit') return { t: { ja: 'JA', nei: 'Nei' }[a.v] || 'Ikke besvart', lvl: a.v === 'ja' ? 'crit' : a.v ? '' : 'none' }
   if (it.t === 'temp') {
     if (a.v === undefined || a.v === '') return { t: 'Ikke målt', lvl: 'none' }
@@ -65,7 +65,7 @@ export async function lagStevnePdf(gruppe, alleAvvik, hentBilde) {
     ...base, startY: y + 3, head: [['Dato', 'Kontroll', 'Kontrollør', 'Steder', 'Avvik', 'Status']],
     body: runder.map((r) => {
       const a = alleAvvik.filter((x) => x.runde === r.id)
-      return [fmtDate(r.dato), MALER[r.tpl].navn, r.kontrollor, `${r.steder.filter((x) => x.ferdig).length}/${r.steder.length}`, `${a.length}${a.some((x) => x.lvl === 'crit') ? ' (kritisk)' : ''}`, r.last ? 'Låst' : 'Ikke avsluttet'].map(P)
+      return [fmtDate(r.dato), rundeNavn(r), r.kontrollor, `${r.steder.filter((x) => x.ferdig).length}/${r.steder.length}`, `${a.length}${a.some((x) => x.lvl === 'crit') ? ' (kritisk)' : ''}`, r.last ? 'Låst' : 'Ikke avsluttet'].map(P)
     }),
     didParseCell: (d) => { if (d.section === 'body' && d.column.index === 4) farge(d, d.cell.raw.includes('kritisk') ? 'crit' : d.cell.raw !== '0' ? 'warn' : '') },
   })
@@ -85,7 +85,7 @@ export async function lagStevnePdf(gruppe, alleAvvik, hentBilde) {
   // én side (eller flere) per runde
   for (const r of runder) {
     doc.addPage(); y = 20
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...G); doc.text(P(`${MALER[r.tpl].navn} · ${ukedag(r.dato)} ${fmtDate(r.dato)}`), M, y)
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...G); doc.text(P(`${rundeNavn(r)} · ${ukedag(r.dato)} ${fmtDate(r.dato)}`), M, y)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUT)
     doc.text(P(`Kontrollør: ${r.kontrollor}   ·   ${r.last ? 'Låst' + (r.lastTid ? ' kl. ' + r.lastTid : '') : 'Runden er ikke avsluttet'}`), M, y + 5); doc.setTextColor(0)
     y += 10
@@ -93,9 +93,14 @@ export async function lagStevnePdf(gruppe, alleAvvik, hentBilde) {
       const st = rs.def, sv = rs.svar || {}, sta = statusFor(rs)
       if (y > 255) { doc.addPage(); y = 20 }
       const body = rs.ferdig
-        ? st.items.map((it, i) => { const a = sv[i] || {}, p = svarPdf(it, a); return { row: [it.l + (it.t === 'temp' && it.krav ? `  (krav ${it.krav})` : ''), p.t, a.note || ''].map(P), lvl: p.lvl } })
+        ? st.items.map((it, i) => {
+          const a = sv[i] || {}, p = svarPdf(it, a)
+          // rundekort: tallfelt under et sjekkpunkt vises innrykket med feltnavnet
+          const navn = it.under ? `    - ${it.l}` : it.hode ? `${it.hode}\n    - ${it.l}` : it.l
+          return { row: [navn + (it.t === 'temp' && it.krav ? `  (krav ${it.krav})` : ''), p.t, a.note || ''].map(P), lvl: p.lvl }
+        })
         : [{ row: ['Stedet ble ikke kontrollert i denne runden', '', ''], lvl: 'none' }]
-      const tittel = `${st.navn}${st.tider ? '   åpent ' + st.tider : ''}${rs.tid ? '   kontrollert kl. ' + rs.tid : ''}`
+      const tittel = `${st.kl ? st.kl + '   ' : ''}${st.navn}${st.tider ? '   åpent ' + st.tider : ''}${rs.tid ? '   kontrollert kl. ' + rs.tid : ''}`
       y = tabell({
         ...base, startY: y, head: [[{ content: P(tittel), colSpan: 2 }, P(sta.t)]],
         columnStyles: { 0: { cellWidth: 95 }, 1: { cellWidth: 35 } }, body: body.map((b) => b.row),

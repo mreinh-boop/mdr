@@ -1,9 +1,10 @@
 /* App-tilstand + handlinger. Lokal modus (uten Supabase) eller sky-modus med offline-kø. */
 import { reactive, watch } from 'vue'
 import { sb, rad, hentAlt, utfor } from './sky.js'
-import { uid, today, nowTime } from '../lib/tid.js'
+import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
+import { skiftSteder, skiftHode } from '../lib/rundekort.js'
 
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
@@ -137,13 +138,37 @@ function lagreHeleStevnet(st) {
 export function importerStevne(ny) {
   const gml = S.stevner.find((x) => x.nr && x.nr === ny.nr)
   if (gml) {
-    // samme stevnenummer: planen erstattes (runder og avvik blir liggende)
+    // samme stevnenummer: planen erstattes (runder, avvik og rundekort blir liggende)
+    ny.skift = gml.skift || []; ny.rundekort = gml.rundekort || {}
+    ;(gml.dager || []).filter((d) => !ny.dager.some((x) => x.dato === d.dato) && ny.skift.some((s) => s.dato === d.dato))
+      .forEach((d) => ny.dager.push({ id: uid(), dato: d.dato, ukedag: d.ukedag, info: d.info || '', steder: [] }))
+    ny.dager.sort((a, b) => a.dato.localeCompare(b.dato))
     slett('stevne', { id: gml.id })
     S.stevner.splice(S.stevner.indexOf(gml), 1, ny)
     lagreHeleStevnet(ny)
     S.runder.filter((r) => r.stevneId === gml.id).forEach((r) => { r.stevneId = ny.id; upsertRundeHode(r) })
   } else { S.stevner.push(ny); lagreHeleStevnet(ny) }
   S.valgtStevne = ny.id
+}
+
+/** Rundekort (kontrollskift) for et stevne. Kan gjentas: skiftene erstattes, planen og rundene blir liggende. */
+export function importerRundekort(rk) {
+  let st = S.stevner.find((x) => (rk.nr ? x.nr === rk.nr : x.navn === rk.navn))
+  const datoer = [...new Set(rk.skift.map((s) => s.dato))].sort()
+  const nyDag = (d) => ({ id: uid(), dato: d, ukedag: ukedag(d), info: '', steder: [] })
+  if (!st) {
+    S.stevner.push({ id: uid(), nr: rk.nr, navn: rk.navn, kilde: 'Rundekort uten dagsplan', qa: [], skift: [], rundekort: {}, dager: datoer.map(nyDag) })
+    st = S.stevner[S.stevner.length - 1]
+    lagreHeleStevnet(st)
+  } else {
+    // dager som mangler i planen (f.eks. nyttårsnatt) legges til
+    datoer.filter((d) => !st.dager.some((x) => x.dato === d)).forEach((d) => { const dag = nyDag(d); st.dager.push(dag); upsert('stevne_dag', rad.dag(st, dag)) })
+    st.dager.sort((a, b) => a.dato.localeCompare(b.dato))
+  }
+  st.skift = rk.skift; st.rundekort = rk.kort
+  upsert('stevne', rad.stevne(st))
+  S.valgtStevne = st.id
+  return st
 }
 
 export function leggTilStevne(st) { S.stevner.push(st); lagreHeleStevnet(st); S.valgtStevne = st.id }
@@ -173,6 +198,19 @@ export function startRunde({ tpl, dato, stevne, steder, kontrollor }) {
       id: uid(), planStedId: s.fraPlan ? s.id : null, ferdig: false, tid: null, svar: {},
       def: { navn: s.navn, items: sjekkpunkter(s), tider: s.tider || '', vindu: s.vindu || '', notes: s.notes || [] },
     })),
+  }
+  S.runder.unshift(r); S.aktiv = r.id; S.navn = kontrollor
+  upsertRundeHode(r)
+  r.steder.forEach((rs, n) => upsert('runde_sted', rad.rundeSted(r, rs, n)))
+  return r
+}
+
+/** Kontrollskift fra rundekortet: stasjonene er ruten på kortet, i rekkefølge. */
+export function startSkift({ stevne, skift, kontrollor }) {
+  const r = {
+    id: uid(), tpl: 'skift', dato: skift.dato, event: stevne.navn, stevneId: stevne.id, kontrollor, last: false, lastTid: null,
+    skift: skiftHode(skift, stevne.rundekort),
+    steder: skiftSteder(skift, stevne.rundekort).map((def) => ({ id: uid(), planStedId: null, ferdig: false, tid: null, svar: {}, def })),
   }
   S.runder.unshift(r); S.aktiv = r.id; S.navn = kontrollor
   upsertRundeHode(r)

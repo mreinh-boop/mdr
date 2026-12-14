@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { S, app } from '../data/store.js'
-import { MALER } from '../lib/katalog.js'
+import { rundeNavn } from '../lib/katalog.js'
 import { fmtDate } from '../lib/tid.js'
 import { vurderTemp, problemer, statusFor } from '../lib/vurdering.js'
 import FotoBilde from '../components/FotoBilde.vue'
@@ -15,7 +15,7 @@ const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(B
 <template>
   <template v-if="r">
     <section class="kort flex flex-col gap-2">
-      <span class="overtekst">{{ MALER[r.tpl].navn }}</span>
+      <span class="overtekst">{{ rundeNavn(r) }}</span>
       <h2 class="tittel">{{ r.event }}</h2>
       <div class="kv">
         <span class="muted">Dato</span><span class="mono">{{ fmtDate(r.dato) }}</span>
@@ -27,7 +27,7 @@ const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(B
     </section>
     <section v-for="rs in r.steder" :key="rs.id" class="flex flex-col gap-2">
       <div class="flex items-center gap-2">
-        <h2 class="tittel flex-1">{{ rs.def.navn }}</h2>
+        <h2 class="tittel flex-1"><span v-if="rs.def.kl" class="mono muted">{{ rs.def.kl }} </span>{{ rs.def.navn }}</h2>
         <span class="pille" :class="statusFor(rs).c">{{ statusFor(rs).t }}</span>
         <span v-if="rs.tid" class="liten muted mono">kl. {{ rs.tid }}</span>
       </div>
@@ -36,7 +36,7 @@ const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(B
           <thead><tr class="overtekst text-left"><th class="py-1">Målepunkt</th><th>Verdi</th><th>Krav</th></tr></thead>
           <tbody>
             <tr v-for="[it, i] in temps(rs)" :key="i" style="border-top: 1px solid var(--a-line)">
-              <td class="py-1.5 pr-2">{{ it.l }}</td>
+              <td class="py-1.5 pr-2">{{ it.lang || it.l }}</td>
               <td class="mono"><span class="dom" :class="vurderTemp(it, rs.svar[i]?.v)">{{ rs.svar[i]?.v ?? '–' }} {{ it.unit || '°C' }}</span></td>
               <td class="muted">{{ it.krav }}</td>
             </tr>

@@ -1,8 +1,10 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { BccButton, BccInput, BccMessage } from '@bcc-code/component-library-vue'
-import { S, melding, valgtStevne, importerStevne, leggTilStevne, slettStevne, leggTilSted, kopierDag } from '../data/store.js'
+import { S, app, melding, valgtStevne, importerStevne, importerRundekort, leggTilStevne, slettStevne, leggTilSted, kopierDag } from '../data/store.js'
+import { dbHarSkift } from '../data/sky.js'
 import { importerPlan, nyttStevne, nyttSted, huskFor } from '../lib/plan.js'
+import { importerRundekortFil, skiftForDag } from '../lib/rundekort.js'
 import { GRUPPER, GRUPPE_REKKEFOLGE } from '../lib/katalog.js'
 import { today, leggTilDager, fmtDate, sorterSteder } from '../lib/tid.js'
 import StedRad from '../components/StedRad.vue'
@@ -23,19 +25,39 @@ const dagIndeks = computed(() => (st.value && dag.value ? st.value.dager.indexOf
 const husk = computed(() => (dag.value ? huskFor(dag.value) : []))
 const stederI = (g) => sorterSteder(dag.value.steder.filter((s) => s.gruppe === g))
 
-function lesFil(e) {
-  const f = e.target.files[0]; if (!f) return
-  const fr = new FileReader()
-  fr.onload = () => {
-    try {
-      const ny = importerPlan(JSON.parse(String(fr.result).replace(/^﻿/, '')))
-      importerStevne(ny); valgtDag.value = null
-      melding(`Importert: ${ny.navn} · ${ny.dager.length} dager`)
-    } catch (err) { melding('Kunne ikke lese fila: ' + err.message) }
-    e.target.value = ''
+/** Leser én eller flere filer: dagsplan (_plan_model.json) og/eller rundekort (rundekort_*.json). */
+async function lesFil(e) {
+  const filer = [...e.target.files]
+  e.target.value = ''
+  const lest = []
+  for (const f of filer) {
+    try { lest.push(JSON.parse((await f.text()).replace(/^﻿/, ''))) }
+    catch (err) { melding(`Kunne ikke lese ${f.name}: ${err.message}`) }
   }
-  fr.readAsText(f, 'utf-8')
+  const erKort = (j) => Array.isArray(j?.skift) && !Array.isArray(j?.dager)
+  // dagsplanen først – rundekortene henger på stevnet
+  lest.sort((a, b) => erKort(a) - erKort(b))
+  for (const j of lest) {
+    try {
+      if (erKort(j)) {
+        const rk = importerRundekortFil(j)
+        if (app.modus === 'sky') {
+          const klar = await dbHarSkift()
+          if (klar === false) { melding('Databasen er ikke klar for rundekort ennå: 0002_kontrollskift.sql må kjøres i Supabase først.'); continue }
+          if (klar === null) { melding('Fikk ikke kontakt med databasen – prøv å importere rundekortene igjen når du har nett.'); continue }
+        }
+        importerRundekort(rk)
+        melding(`Rundekort importert: ${rk.skift.length} skift${rk.kort.stand ? ' (stand ' + rk.kort.stand + ')' : ''}`)
+      } else {
+        const ny = importerPlan(j)
+        importerStevne(ny)
+        melding(`Importert: ${ny.navn} · ${ny.dager.length} dager`)
+      }
+      valgtDag.value = null
+    } catch (err) { melding('Kunne ikke lese fila: ' + err.message) }
+  }
 }
+const skiftDag = computed(() => skiftForDag(st.value?.skift, valgtDag.value))
 function lagStevne() {
   const { navn, fra, til } = ns.value
   if (!navn.trim() || !fra || !til || til < fra) { melding('Fyll inn navn og gyldige datoer'); return }
@@ -63,9 +85,9 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
 
   <section v-if="!st" class="kort flex flex-col gap-3">
     <h2 class="tittel">Ingen stevne planlagt</h2>
-    <p class="liten muted">Importer dagsplanen som IK-MAT-generatoren lager (<code>_plan_model.json</code>), eller legg inn et stevne for hånd.</p>
+    <p class="liten muted">Importer filene som IK-MAT-generatoren lager: dagsplanen (<code>_plan_model.json</code>) og rundekortene per kontrollskift (<code>rundekort_*.json</code>). Du kan velge begge samtidig. Eller legg inn et stevne for hånd.</p>
     <div class="flex gap-2 flex-wrap">
-      <span class="filknapp"><BccButton label="Importer _plan_model.json" size="small" /><input type="file" accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
+      <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
       <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
     </div>
   </section>
@@ -78,8 +100,10 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
       <span class="overtekst">Stevne</span>
       <h2 class="tittel">{{ st.navn }}</h2>
       <span class="liten muted">{{ st.kilde }}</span>
+      <span v-if="st.skift?.length" class="liten">Rundekort: <b>{{ st.skift.length }} kontrollskift</b><template v-if="st.rundekort?.stand"> · stand {{ st.rundekort.stand }}</template></span>
+      <span v-else class="liten muted">Ingen rundekort importert (<code>rundekort_*.json</code>).</span>
       <div class="flex gap-2 flex-wrap pt-1">
-        <span class="filknapp"><BccButton label="Importer plan" size="small" severity="secondary" /><input type="file" accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
+        <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" severity="secondary" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
         <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
         <BccButton label="Slett" size="small" severity="secondary" text @click="bekreftSlett = true" />
       </div>
@@ -103,6 +127,19 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
         </div>
         <span v-if="dag.info" class="liten muted">{{ dag.info }}</span>
         <HuskBoks :husk="husk" />
+      </section>
+
+      <section v-if="st.skift?.length" class="flex flex-col gap-2">
+        <div class="flex items-center"><h3 class="tittel flex-1">Kontrollskift</h3><span class="liten muted mono">{{ skiftDag.length }} skift</span></div>
+        <div class="liste">
+          <div v-for="s in skiftDag" :key="s.dato + s.fra" class="rad" style="cursor: default">
+            <span class="mono" style="min-width: 84px">{{ s.fra }}–{{ s.til }}</span>
+            <span class="flex-1 min-w-0"><b class="block font-semibold truncate">{{ s.start }}</b>
+              <span class="liten muted">{{ s.rute.length }} stasjoner<template v-if="s.dato !== dag.dato"> · natt til {{ fmtDate(s.dato).slice(0, 5) }}</template></span></span>
+          </div>
+          <div v-if="!skiftDag.length" class="rad muted liten">Ingen kontrollskift denne dagen</div>
+        </div>
+        <span class="liten muted">Skiftene kommer fra rundekort-fila. Endres tidene: lag fila på nytt og importer den igjen – runder som er gjort, blir liggende.</span>
       </section>
 
       <section v-for="g in GRUPPE_REKKEFOLGE" :key="g" class="flex flex-col gap-2">

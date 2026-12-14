@@ -5,8 +5,10 @@ export function vurderTemp(it, v) {
   if (v === '' || v == null || isNaN(+v)) return null
   const x = +v
   if (it.critMax != null && x > it.critMax) return 'crit'
-  if (it.max != null && x > it.max) return 'warn'
-  if (it.min != null && x < it.min) return it.min >= 60 ? 'crit' : 'warn'
+  if (it.critMin != null && x < it.critMin) return 'crit'
+  if (it.max != null && (it.strict ? x >= it.max : x > it.max)) return 'warn'
+  // uten egen kritisk-grense (katalogmalene): alt under 60 °C varmholding er kritisk
+  if (it.min != null && x < it.min) return it.critMin == null && it.min >= 60 ? 'crit' : 'warn'
   return 'ok'
 }
 
@@ -19,10 +21,10 @@ export function problemer(items, svar) {
   const out = []
   items.forEach((it, i) => {
     const a = svar[i] || {}
-    if (it.t === 'yn' && a.v === 'nei') out.push({ i, lvl: 'warn', tekst: it.l, verdi: 'Nei' })
+    if (it.t === 'yn' && a.v === 'nei') out.push({ i, lvl: 'warn', tekst: it.l, verdi: it.ok ? 'Avvik' : 'Nei' })
     if (it.t === 'temp') {
       const v = vurderTemp(it, a.v)
-      if (v === 'warn' || v === 'crit') out.push({ i, lvl: v, tekst: it.l, verdi: a.v + ' ' + (it.unit || '°C'), krav: it.krav })
+      if (v === 'warn' || v === 'crit') out.push({ i, lvl: v, tekst: it.lang || it.l, verdi: a.v + ' ' + (it.unit || '°C'), krav: it.krav })
     }
     if (it.t === 'crit' && a.v === 'ja') out.push({ i, lvl: 'crit', tekst: 'Kritisk avvik meldt', verdi: 'Ja' })
   })
@@ -30,7 +32,7 @@ export function problemer(items, svar) {
 }
 
 export function kravFor(it, a) {
-  if (it.t === 'photo') return { photo: true }
+  if (it.t === 'photo') return it.valgfri ? {} : { photo: true }
   if (it.t === 'yn' && a.v === 'nei') return { note: true }
   if (it.t === 'temp') {
     const v = vurderTemp(it, a.v)
@@ -45,13 +47,22 @@ export function mangler(items, svar) {
   const m = []
   items.forEach((it, i) => {
     const a = svar[i] || {}
-    if ((it.t === 'yn' || it.t === 'crit') && !a.v) m.push(i)
-    if (it.t === 'temp' && (a.v === undefined || a.v === '')) m.push(i)
+    // «valgfri» (rundekort): punktet kan stå tomt, men avvik krever fortsatt notat/bilde
+    if (!it.valgfri && (it.t === 'yn' || it.t === 'crit') && !a.v) m.push(i)
+    if (!it.valgfri && it.t === 'temp' && (a.v === undefined || a.v === '')) m.push(i)
     const need = kravFor(it, a)
     if (need.note && !(a.note || '').trim()) m.push(i)
     if (need.photo && !a.photo) m.push(i)
   })
   return [...new Set(m)]
+}
+
+/** Antall punkter som står tomme (bare til en påminnelse før lagring). */
+export function ubesvart(items, svar) {
+  return items.filter((it, i) => {
+    const a = svar[i] || {}
+    return it.t === 'photo' || it.t === 'crit' ? false : a.v == null || a.v === ''
+  }).length
 }
 
 export function statusFor(rs) {

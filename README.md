@@ -6,7 +6,7 @@ Stack nach BCC-Vorgabe: **Vue 3 + Tailwind + BCC Component Library** (`@bcc-code
 | Reiter | Inhalt |
 |---|---|
 | Plan | Stevne importieren (`_plan_model.json` aus dem IK-MAT-Generator) oder anlegen; pro Tag Stellen auf/zu, Öffnungszeit, Kontrollfenster, HUSK-Hinweise |
-| Runde | Tag + Bereich wählen → offene Stellen in Kontrollreihenfolge → Checkliste mit Grenzwertprüfung, Pflicht-Notiz/-Foto, Sperren |
+| Runde | **Kontrollskift** (Rundekort): Schicht wählen → Start, Route mit Uhrzeiten, Prüfpunkte mit Grenzwert, HUSK, «Ved avvik» → je Station abhaken und messen. Oder freie Runde: Tag + Bereich wählen → offene Stellen in Kontrollreihenfolge → Checkliste mit Grenzwertprüfung, Pflicht-Notiz/-Foto, Sperren |
 | Avvik | offene/geschlossene Abweichungen, Telegram-Text kopieren, Maßnahme + Schließen |
 | Rapporter | Runden je Stevne, PDF-Export des ganzen Stevne (Nachweis Mattilsynet) |
 
@@ -31,7 +31,7 @@ Zwei Betriebsarten:
 
 ### 2. Supabase: Datenbank
 1. Auf supabase.com Konto anlegen → **New project**: Name `ik-mat-kontroll`, Region **Frankfurt (eu-central-1)**, sicheres DB-Passwort (nur im Passwortmanager ablegen).
-2. **SQL Editor** → Inhalt von `supabase/migrations/0001_ikmat_schema.sql` einfügen → **Run**. (Darf mehrfach laufen.)
+2. **SQL Editor** → Inhalt von `supabase/migrations/0001_ikmat_schema.sql` einfügen → **Run**. Danach dasselbe mit `0002_kontrollskift.sql` (Kontrollschichten mit Rundekort). (Beide dürfen mehrfach laufen.)
 3. **Authentication → Sign In / Providers → Email**: aktiviert lassen, **„Allow new users to sign up" ausschalten** – nur angelegte Nutzer kommen rein.
 4. **Authentication → Users → Add user → Create new user**: E-Mail + Passwort eintragen, **„Auto Confirm User" anhaken**. So werden die Kontrollører angelegt (zuerst nur du selbst). Es wird keine E-Mail verschickt – das Passwort gibst du der Person selbst.
 5. (Login per E-Mail-Link/Code braucht einen eigenen Mailserver/SMTP und ist deshalb für den Test nicht eingebaut.)
@@ -51,6 +51,16 @@ Danach: Handy → Adresse öffnen → einloggen → „Zum Startbildschirm hinzu
 Reiter **Plan → Importer plan** → `testdata/2665_ADV1_plan_model.json` (bzw. `2670_ADV2_…`).
 Die Dateien erzeugt der IK-MAT-Generator (`C:\Claude\IK-MAT\_build\gen_ikmat_plan_*.ps1`) ohnehin; bei geänderten Öffnungszeiten neu erzeugen und erneut importieren (gleiche Stevne-Nr. ersetzt die Planung, Runden bleiben).
 
+### 5. Kontrollschichten mit Rundekort (BUK3 und später)
+Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator zusätzlich `rundekort_<event>.json` (z. B. `C:\Claude\IK-MAT\2675_BUK3\rundekort_buk3.json`). Diese Datei ist die Quelle – in der App wird nichts doppelt gepflegt.
+
+- **Plan → Importer plan / rundekort** → `_plan_model.json` und `rundekort_*.json` auswählen (beide auf einmal geht). Die Rundekort hängen sich über die Stevne-Nr. an das Stevne.
+- **Wiederholbar:** Ändern sich Schichtzeiten oder Prüfpunkte, die Datei neu erzeugen und erneut importieren. Die Schichten werden komplett ersetzt, bereits gemachte Runden bleiben.
+- **Runde:** Unter dem Tag stehen die Kontrollskift mit Uhrzeit. Antippen zeigt das Rundekort (Start, Route, Prüfpunkte, Les logg, HUSK, Ved avvik, Grenseverdier), «Start skiftet» macht daraus die Runde. Nachtschichten (z. B. 01:30 Nyttårsnatt) stehen unter beiden Tagen.
+- **Prüfpunkte:** Jede Zeile der Karte wird zu «OK / Avvik / Ikke aktuelt» plus einem Zahlenfeld je Messwert (Feldnamen aus `felt_regler` bzw. `felt` am Prüfpunkt). Die Grenze kommt aus dem Text (≥ 72 °C, ≤ +4 °C, ≤ −18 °C, < 10 °C …). Kritisch nach «Ved avvik»: kjøl über +7 °C, frys über −15 °C, warme Speisen unter 48 °C.
+- **Pflicht** ist pro Station nur das Foto, dazu Notiz bei Avvik und Foto bei kritisch. Alle anderen Felder dürfen leer bleiben; die App fragt vor dem Speichern einmal nach.
+- Im Text der Karten wird «Mitti» beim Import durch «appen» ersetzt.
+
 ---
 
 ## Entwicklung auf diesem PC
@@ -67,14 +77,15 @@ Für den Sky-Modus lokal: `.env.example` nach `.env.local` kopieren und die zwei
 ```
 src/lib/katalog.js     Checklisten je Stelle (aus den Mitti-Vorlagen), Grenzwerte, Zuordnung Plan → Checkliste
 src/lib/plan.js        Import _plan_model.json, manuelles Stevne, HUSK-Regeln
+src/lib/rundekort.js   Import rundekort_*.json, Prüfpunkt → Felder + Grenzen, Schicht → Runde
 src/lib/tid.js         Zeitfenster, „åpen nå", Sortierung
 src/lib/vurdering.js   Grenzwertprüfung, Pflichtfelder, Status, Telegram-Text
 src/lib/pdf.js         PDF-Export (jsPDF), wird erst beim Export geladen
 src/data/store.js      Zustand + Aktionen + Offline-Warteschlange
 src/data/sky.js        Supabase-Client, Abbildung App ↔ Tabellen
-src/views/*.vue        Plan, Runde, Station, Avvik, Rapporter, Login
-supabase/migrations/   Datenbankschema, Zugriffsregeln (RLS), Sperr-Trigger, Foto-Bucket
-testdata/              _plan_model.json für ADV1 (2665) und ADV2 (2670)
+src/views/*.vue        Plan, Runde, Skift (Rundekort), Station, Avvik, Rapporter, Login
+supabase/migrations/   0001 Datenbankschema, Zugriffsregeln (RLS), Sperr-Trigger, Foto-Bucket · 0002 Kontrollskift
+testdata/              _plan_model.json für ADV1 (2665) und ADV2 (2670); testdata/_lokal/ = lokale Testkopien, nicht im Repository
 ```
 
 ## Regeln, die die Datenbank selbst durchsetzt

@@ -7,6 +7,7 @@ import LoginView from './views/LoginView.vue'
 import PlanView from './views/PlanView.vue'
 import RundeView from './views/RundeView.vue'
 import StasjonView from './views/StasjonView.vue'
+import SkiftView from './views/SkiftView.vue'
 import AvvikView from './views/AvvikView.vue'
 import RapporterView from './views/RapporterView.vue'
 import RapportView from './views/RapportView.vue'
@@ -19,7 +20,7 @@ const faner = computed(() => [
   { key: 'rapporter', title: 'Rapporter', icon: DescriptionIcon },
 ])
 const visning = computed(() => ({
-  plan: PlanView, runde: RundeView, stasjon: StasjonView, avvik: AvvikView, rapporter: RapporterView, rapport: RapportView,
+  plan: PlanView, runde: RundeView, stasjon: StasjonView, skift: SkiftView, avvik: AvvikView, rapporter: RapporterView, rapport: RapportView,
 }[app.route.view || app.route.tab]))
 const tittel = computed(() => app.route.tittel || { plan: 'Plan', runde: 'Runde', avvik: 'Avvik', rapporter: 'Rapporter' }[app.route.tab] || 'IK-mat Kontroll')
 const trengerLogin = computed(() => app.modus === 'sky' && !app.bruker)
@@ -50,7 +51,7 @@ const trengerLogin = computed(() => app.modus === 'sky' && !app.bruker)
 
     <main style="padding-bottom: calc(96px + env(safe-area-inset-bottom))">
       <div class="wrap py-4 flex flex-col gap-4">
-        <component :is="visning" :key="(app.route.view || app.route.tab) + (app.route.r || '') + (app.route.rs || '')" />
+        <component :is="visning" :key="(app.route.view || app.route.tab) + (app.route.r || '') + (app.route.rs || '') + (app.route.sk || '')" />
         <div v-if="app.modus === 'sky' && app.route.tab === 'rapporter' && !app.route.view" class="liten muted flex gap-2 items-center">
           Innlogget som {{ app.bruker?.email }} · <button class="underline" @click="loggUt">Logg ut</button>
         </div>

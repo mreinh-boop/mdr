@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { BccButton } from '@bcc-code/component-library-vue'
 import { S, app, go, melding } from '../data/store.js'
-import { MALER } from '../lib/katalog.js'
+import { rundeNavn } from '../lib/katalog.js'
 import { fmtDate } from '../lib/tid.js'
 import { fotoDataUrl } from '../data/sky.js'
 
@@ -10,7 +10,7 @@ import { fotoDataUrl } from '../data/sky.js'
 const grupper = computed(() => {
   const m = new Map()
   S.runder.forEach((r) => { const k = (r.event || 'Uten navn').trim(); if (!m.has(k)) m.set(k, []); m.get(k).push(r) })
-  return [...m.entries()].map(([navn, runder]) => ({ navn, runder: runder.slice().sort((a, b) => a.dato.localeCompare(b.dato) || a.tpl.localeCompare(b.tpl)) }))
+  return [...m.entries()].map(([navn, runder]) => ({ navn, runder: runder.slice().sort((a, b) => a.dato.localeCompare(b.dato) || (a.skift?.fra || '').localeCompare(b.skift?.fra || '') || a.tpl.localeCompare(b.tpl)) }))
     .sort((a, b) => b.runder[b.runder.length - 1].dato.localeCompare(a.runder[a.runder.length - 1].dato))
 })
 const avvikFor = (g) => { const ids = new Set(g.runder.map((r) => r.id)); return S.avvik.filter((a) => ids.has(a.runde)) }
@@ -46,7 +46,7 @@ async function pdf(g) {
     <div class="liste">
       <button v-for="r in g.runder" :key="r.id" class="rad" @click="apne(r)">
         <span class="flex-1 min-w-0">
-          <b class="block font-semibold">{{ MALER[r.tpl].navn }} · {{ fmtDate(r.dato) }}</b>
+          <b class="block font-semibold">{{ rundeNavn(r) }} · {{ fmtDate(r.dato) }}</b>
           <span class="liten muted">{{ r.kontrollor }} · {{ r.steder.filter((x) => x.ferdig).length }}/{{ r.steder.length }} steder</span>
         </span>
         <span v-if="!r.last" class="pille todo">Pågår</span>

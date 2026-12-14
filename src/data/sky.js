@@ -7,14 +7,21 @@ export const sb = url && key ? createClient(url, key, { auth: { persistSession: 
 
 /* ---------- app → rader ---------- */
 export const rad = {
-  stevne: (st) => ({ id: st.id, nr: st.nr || '', navn: st.navn, kilde: st.kilde || '', qa: st.qa || [] }),
+  // skift/rundekort sendes bare når stevnet har rundekort (krever migrasjon 0002)
+  stevne: (st) => ({
+    id: st.id, nr: st.nr || '', navn: st.navn, kilde: st.kilde || '', qa: st.qa || [],
+    ...(st.skift?.length ? { skift: st.skift, rundekort: st.rundekort || {} } : {}),
+  }),
   dag: (st, d) => ({ id: d.id, stevne_id: st.id, dato: d.dato, ukedag: d.ukedag || '', info: d.info || '' }),
   sted: (d, s, n) => ({
     id: s.id, dag_id: d.id, gruppe: s.gruppe, navn: s.navn, tider: s.tider || '', vindu: s.vindu || '',
     ubekreftet: !!s.ubekreftet, aktiv: !!s.aktiv, notes: s.notes || [], kort: s.kort || [],
     mal_tpl: s.mal?.tpl || null, mal_id: s.mal?.id || null, sortering: n,
   }),
-  runde: (r) => ({ id: r.id, stevne_id: r.stevneId || null, event: r.event, tpl: r.tpl, dato: r.dato, kontrollor_navn: r.kontrollor, last: !!r.last, last_tid: r.lastTid || null }),
+  runde: (r) => ({
+    id: r.id, stevne_id: r.stevneId || null, event: r.event, tpl: r.tpl, dato: r.dato, kontrollor_navn: r.kontrollor, last: !!r.last, last_tid: r.lastTid || null,
+    ...(r.skift ? { skift: r.skift } : {}),
+  }),
   rundeSted: (r, rs, n) => ({ id: rs.id, runde_id: r.id, plan_sted_id: rs.planStedId || null, sortering: n, def: rs.def, ferdig: !!rs.ferdig, kontrollert_kl: rs.tid || null }),
   svar: (rs, i, a) => ({ runde_sted_id: rs.id, idx: +i, verdi: a.v ?? null, notat: a.note ?? null, foto: a.fotoPath || null, endret: new Date().toISOString() }),
   avvik: (a) => ({
@@ -25,6 +32,13 @@ export const rad = {
 }
 export const pk = {
   stevne: ['id'], stevne_dag: ['id'], plan_sted: ['id'], runde: ['id'], runde_sted: ['id'], svar: ['runde_sted_id', 'idx'], avvik: ['id'],
+}
+
+/** Er databasen oppdatert for kontrollskift (migrasjon 0002)? true / false, eller null uten nett. */
+export async function dbHarSkift() {
+  const { error } = await sb.from('stevne').select('skift').limit(1)
+  if (!error) return true
+  return /skift|column|schema/i.test(error.message || '') ? false : null
 }
 
 /* ---------- hent alt (små datamengder i testfasen; side for side forbi 1000-grensen) ---------- */
@@ -57,7 +71,7 @@ export async function hentAlt() {
   })
   return {
     stevner: stevner.map((st) => ({
-      id: st.id, nr: st.nr, navn: st.navn, kilde: st.kilde, qa: st.qa || [],
+      id: st.id, nr: st.nr, navn: st.navn, kilde: st.kilde, qa: st.qa || [], skift: st.skift || [], rundekort: st.rundekort || {},
       dager: dager.filter((d) => d.stevne_id === st.id).map((d) => ({
         id: d.id, dato: d.dato, ukedag: d.ukedag, info: d.info,
         steder: steder.filter((s) => s.dag_id === d.id).map((s) => ({
@@ -68,7 +82,7 @@ export async function hentAlt() {
     })),
     runder: runder.slice().reverse().map((r) => ({
       id: r.id, stevneId: r.stevne_id, event: r.event, tpl: r.tpl, dato: r.dato, kontrollor: r.kontrollor_navn,
-      last: r.last, lastTid: r.last_tid,
+      last: r.last, lastTid: r.last_tid, skift: r.skift || null,
       steder: rsteder.filter((x) => x.runde_id === r.id).map((x) => ({
         id: x.id, planStedId: x.plan_sted_id, def: x.def, ferdig: x.ferdig, tid: x.kontrollert_kl, svar: svarPer.get(x.id) || {},
       })),

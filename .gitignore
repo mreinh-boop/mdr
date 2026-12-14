@@ -6,3 +6,6 @@ dist
 .vercel
 *.log
 .DS_Store
+
+# lokale Kopien der Quelldateien nur zum Testen (Quelle bleibt C:\Claude\IK-MAT)
+testdata/_lokal/
