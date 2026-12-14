@@ -1,6 +1,6 @@
 /* App-tilstand + handlinger. Lokal modus (uten Supabase) eller sky-modus med offline-kø. */
 import { reactive, watch } from 'vue'
-import { sb, rad, hentAlt, utfor } from './sky.js'
+import { sb, rad, hentAlt, utfor, fornyOkt } from './sky.js'
 import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
@@ -8,11 +8,12 @@ import { skiftSteder, skiftHode } from '../lib/rundekort.js'
 
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
+const AVVIST = 'ikmat-avvist-v1'
 
 export const S = reactive({ stevner: [], runder: [], avvik: [], valgtStevne: null, aktiv: null, navn: '' })
 export const app = reactive({
   modus: sb ? 'sky' : 'lokal', bruker: null, klar: false, online: navigator.onLine,
-  ko: [], synker: false, feil: [], sistSynk: null, route: { tab: 'runde' },
+  ko: [], avvist: [], synker: false, feil: [], sistSynk: null, route: { tab: 'runde' },
   meldinger: [],
 })
 
@@ -26,7 +27,7 @@ export function go(route) { app.route = route; window.scrollTo(0, 0) }
 /* ---------- lokal lagring ---------- */
 function lagreLokalt() {
   try {
-    const ventendeFoto = new Set(app.ko.filter((o) => o.kind === 'foto').map((o) => o.path))
+    const ventendeFoto = new Set([...app.ko, ...app.avvist.map((a) => a.op)].filter((o) => o.kind === 'foto').map((o) => o.path))
     // bilder som allerede er lastet opp, lagres bare som sti (sparer plass)
     const kopi = JSON.parse(JSON.stringify(S))
     if (app.modus === 'sky') kopi.runder.forEach((r) => r.steder.forEach((rs) => Object.values(rs.svar || {}).forEach((a) => {
@@ -34,6 +35,7 @@ function lagreLokalt() {
     })))
     localStorage.setItem(CACHE, JSON.stringify(kopi))
     localStorage.setItem(KO, JSON.stringify(app.ko))
+    localStorage.setItem(AVVIST, JSON.stringify(app.avvist))
   } catch (e) { melding('Kunne ikke lagre på enheten (fullt minne?)') }
 }
 let lagreTimer = null
@@ -44,6 +46,7 @@ function lesLokalt() {
     const c = JSON.parse(localStorage.getItem(CACHE) || 'null')
     if (c) Object.assign(S, c)
     app.ko = JSON.parse(localStorage.getItem(KO) || '[]')
+    app.avvist = JSON.parse(localStorage.getItem(AVVIST) || '[]')
   } catch (e) { /* tom start */ }
 }
 
@@ -53,6 +56,9 @@ function leggIKo(op) {
   op.key = op.kind === 'foto' ? 'foto:' + op.path
     : op.kind === 'upsert' ? `u:${op.table}:${(op.pkVal || op.row.id || '')}`
     : `d:${op.table}:${JSON.stringify(op.match)}`
+  // En ny versjon av samme rad erstatter en som databasen avviste tidligere (ellers kunne «Prøv igjen» sende den gamle).
+  const erstatter = op.kind === 'delete' && op.match?.id ? [op.key, `u:${op.table}:${op.match.id}`] : [op.key]
+  if (app.avvist.some((a) => erstatter.includes(a.op.key))) app.avvist = app.avvist.filter((a) => !erstatter.includes(a.op.key))
   // Samme rad flere ganger: nyeste versjon på samme plass i køen (forelder før barn).
   // Unntak: runde-hodet legges alltid sist, ellers kan låsingen komme før de siste svarene.
   const i = op.table === 'runde' ? -1 : app.ko.findIndex((o) => o.key === op.key)
@@ -68,6 +74,8 @@ let synkTimer = null
 function planleggSynk(ms = 800) { clearTimeout(synkTimer); synkTimer = setTimeout(synk, ms) }
 
 const erNettfeil = (e) => !navigator.onLine || /fetch|network|timeout|Load failed/i.test(String(e?.message || e))
+/** Midlertidig: ingen nett, tjenesten svarer ikke (408, 429, 5xx) eller økta må fornyes (401). Da blir alt liggende i køen. */
+const erMidlertidig = (e) => erNettfeil(e) || [0, 401, 408, 429].includes(e?.status) || e?.status >= 500 || /jwt|token is expired/i.test(String(e?.message || e))
 
 export async function synk() {
   if (app.modus !== 'sky' || !app.bruker || app.synker) return
@@ -76,12 +84,19 @@ export async function synk() {
   try {
     while (app.ko.length) {
       const op = app.ko[0]
+      let avvist = null
       try { await utfor(op) }
       catch (e) {
-        if (erNettfeil(e)) { planleggSynk(15000); break }
-        app.feil.unshift({ tid: nowTime(), tekst: `${op.table || 'bilde'}: ${e.message || e}` })
-        app.feil.splice(10)
+        if (erMidlertidig(e)) {
+          if (e?.status === 401 || /jwt|token is expired/i.test(String(e?.message || e))) fornyOkt()
+          planleggSynk(15000); break
+        }
+        avvist = `${op.table || 'bilde'}: ${e.message || e}`
       }
+      // Ble raden endret mens den var underveis, står den nye versjonen på samme plass og sendes i neste runde.
+      if (app.ko[0] !== op) continue
+      // Databasen avviste endringen: ut av køen, men den blir liggende på enheten og vises til noen har tatt stilling til den.
+      if (avvist) app.avvist.push({ op, dato: today(), tid: nowTime(), tekst: avvist })
       app.ko.shift()
       lagreLokalt()
     }
@@ -89,11 +104,28 @@ export async function synk() {
   } finally { app.synker = false }
 }
 
-/** Hent alt fra databasen (bare når køen er tom, ellers vinner lokale endringer først). */
+/** Send de avviste endringene på nytt: de legges først i køen, i samme rekkefølge som de ble gjort. */
+export async function provAvvistIgjen() {
+  if (!app.avvist.length) return
+  app.ko.unshift(...app.avvist.map((a) => a.op))
+  app.avvist = []
+  lagreLokalt()
+  await synk()
+  melding(app.avvist.length ? 'Databasen avviser fortsatt endringene' : app.ko.length ? 'Venter på nett – sendes automatisk' : 'Alt er lagret')
+}
+
+/** Gi opp de avviste endringene: de slettes fra enheten, og appen viser det som står i databasen. */
+export async function forkastAvvist() {
+  app.avvist = []
+  lagreLokalt()
+  await oppdaterFraSky()
+}
+
+/** Hent alt fra databasen (bare når køen er tom og ingenting er avvist, ellers vinner lokale endringer først). */
 export async function oppdaterFraSky() {
   if (app.modus !== 'sky' || !app.bruker) return
   await synk()
-  if (app.ko.length) return
+  if (app.ko.length || app.avvist.length) return
   try {
     const d = await hentAlt()
     S.stevner = d.stevner; S.runder = d.runder; S.avvik = d.avvik
@@ -277,6 +309,6 @@ export async function bekreftKode(epost, kode) {
 }
 export async function loggUt() {
   await synk()
-  if (app.ko.length && !confirm('Noen endringer er ikke sendt ennå. Logge ut likevel? De blir liggende på enheten.')) return
+  if ((app.ko.length || app.avvist.length) && !confirm('Noen endringer er ikke lagret i databasen ennå. Logge ut likevel? De blir liggende på enheten.')) return
   await sb.auth.signOut()
 }

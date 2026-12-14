@@ -1,8 +1,9 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { BccAppNavigation } from '@bcc-code/component-library-vue'
 import { EventNoteIcon, FactCheckIcon, WarningIcon, DescriptionIcon } from '@bcc-code/icons-vue'
-import { S, app, go, oppdaterFraSky, loggUt } from './data/store.js'
+import { S, app, go, oppdaterFraSky, loggUt, provAvvistIgjen, forkastAvvist } from './data/store.js'
+import { fmtDate } from './lib/tid.js'
 import LoginView from './views/LoginView.vue'
 import PlanView from './views/PlanView.vue'
 import RundeView from './views/RundeView.vue'
@@ -24,6 +25,15 @@ const visning = computed(() => ({
 }[app.route.view || app.route.tab]))
 const tittel = computed(() => app.route.tittel || { plan: 'Plan', runde: 'Runde', avvik: 'Avvik', rapporter: 'Rapporter' }[app.route.tab] || 'IK-mat Kontroll')
 const trengerLogin = computed(() => app.modus === 'sky' && !app.bruker)
+
+// Endringer som databasen har avvist: vises til de er sendt på nytt eller forkastet.
+const visAvvist = ref(false)
+const sender = ref(false)
+async function provIgjen() { sender.value = true; try { await provAvvistIgjen() } finally { sender.value = false } }
+function forkast() {
+  if (!confirm('Forkaste endringene som ikke ble lagret? De slettes fra denne enheten, og appen viser det som står i databasen.')) return
+  visAvvist.value = false; forkastAvvist()
+}
 </script>
 
 <template>
@@ -38,6 +48,7 @@ const trengerLogin = computed(() => app.modus === 'sky' && !app.bruker)
           <span v-if="!app.online">Frakoblet</span>
           <span v-else-if="app.synker">Sender …</span>
           <span v-else-if="app.ko.length">{{ app.ko.length }} venter</span>
+          <span v-else-if="app.avvist.length">{{ app.avvist.length }} ikke lagret</span>
           <span v-else>Synkronisert</span>
         </button>
       </div>
@@ -45,8 +56,24 @@ const trengerLogin = computed(() => app.modus === 'sky' && !app.bruker)
     <div v-if="app.modus === 'lokal'" class="liten" style="background: var(--color-default-yellow-100)">
       <div class="wrap py-1.5">Lokal testmodus: data lagres bare på denne enheten. Koble til Supabase for felles data.</div>
     </div>
-    <div v-if="app.feil.length" class="liten" style="background: var(--a-crit-bg); color: var(--a-crit)">
-      <div class="wrap py-1.5">Ikke lagret i databasen: {{ app.feil[0].tekst }} <button class="underline ml-1" @click="app.feil.splice(0)">Skjul</button></div>
+    <div v-if="app.avvist.length" class="liten" role="alert" style="background: var(--a-crit-bg); color: var(--a-crit)">
+      <div class="wrap py-2 flex flex-col gap-1.5">
+        <div><b>{{ app.avvist.length === 1 ? '1 endring er' : app.avvist.length + ' endringer er' }} ikke lagret i databasen.</b> {{ app.avvist.length === 1 ? 'Den' : 'De' }} ligger fortsatt på denne enheten. Meld fra til IK-mat-ansvarlig.</div>
+        <div class="flex gap-4 flex-wrap">
+          <button class="underline font-semibold" :disabled="sender" @click="provIgjen">{{ sender ? 'Sender …' : 'Prøv igjen' }}</button>
+          <button class="underline" @click="visAvvist = !visAvvist">{{ visAvvist ? 'Skjul detaljer' : 'Vis detaljer' }}</button>
+        </div>
+        <template v-if="visAvvist">
+          <ul class="list-disc pl-5">
+            <li v-for="(a, i) in app.avvist.slice(0, 15)" :key="i">{{ fmtDate(a.dato) }} {{ a.tid }} · {{ a.tekst }}</li>
+          </ul>
+          <div v-if="app.avvist.length > 15">… og {{ app.avvist.length - 15 }} til</div>
+          <button class="underline self-start" @click="forkast">Forkast endringene</button>
+        </template>
+      </div>
+    </div>
+    <div v-else-if="app.feil.length" class="liten" style="background: var(--a-crit-bg); color: var(--a-crit)">
+      <div class="wrap py-1.5">Feil mot databasen: {{ app.feil[0].tekst }} <button class="underline ml-1" @click="app.feil.splice(0)">Skjul</button></div>
     </div>
 
     <main style="padding-bottom: calc(96px + env(safe-area-inset-bottom))">

@@ -13,6 +13,9 @@ Stack nach BCC-Vorgabe: **Vue 3 + Tailwind + BCC Component Library** (`@bcc-code
 Zwei Betriebsarten:
 - **Lokaler Testmodus** (ohne Supabase-Schlüssel): alles nur im Browser des Geräts.
 - **Sky-Modus** (mit Supabase): gemeinsame Daten für alle Kontrollører, Login mit E-Mail + Passwort, Fotos im Storage. Änderungen gehen in eine Warteschlange auf dem Gerät und werden gesendet, sobald Netz da ist (Strandsonen/Festplassen).
+  - **Vorübergehende Störung** (kein Netz, Supabase antwortet mit 5xx/429, Anmeldung abgelaufen = 401): alles bleibt in der Warteschlange und wird alle 15 Sekunden erneut versucht.
+  - **Von der Datenbank abgelehnt** (z. B. Regelverstoß, gesperrte Runde): der Eintrag bleibt auf dem Gerät, oben steht dauerhaft eine rote Zeile «… ikke lagret i databasen» mit «Prøv igjen», Details und «Forkast endringene». Solange dort etwas steht, überschreibt der Datenbankstand die Daten auf dem Gerät nicht. Wird derselbe Eintrag korrigiert, ersetzt die neue Fassung die abgelehnte.
+  - Test dazu (nachgestellte Daten-API, 11 Fälle, kein Supabase nötig): `node tests/test_synk.mjs` im App-Ordner.
 
 ---
 

@@ -95,25 +95,37 @@ export async function hentAlt() {
 }
 
 /* ---------- én operasjon fra køen ---------- */
+/** Feil med HTTP-status, så køen kan skille «prøv igjen senere» (0, 401, 429, 5xx) fra «avvist av databasen». */
+function dbFeil(error, status) {
+  const e = new Error(error?.message || String(error))
+  const s = status ?? error?.status ?? error?.statusCode
+  e.status = s == null || s === '' ? undefined : Number(s)
+  e.code = error?.code
+  return e
+}
+
 export async function utfor(op) {
   if (op.kind === 'foto') {
     const blob = await (await fetch(op.data)).blob()
     const { error } = await sb.storage.from('foto').upload(op.path, blob, { contentType: 'image/jpeg', upsert: true })
-    if (error) throw error
+    if (error) throw dbFeil(error)
     return
   }
   if (op.kind === 'upsert') {
-    const { error } = await sb.from(op.table).upsert(op.row, { onConflict: pk[op.table].join(',') })
-    if (error) throw error
+    const { error, status } = await sb.from(op.table).upsert(op.row, { onConflict: pk[op.table].join(',') })
+    if (error) throw dbFeil(error, status)
     return
   }
   if (op.kind === 'delete') {
     let q = sb.from(op.table).delete()
     Object.entries(op.match).forEach(([k, v]) => { q = q.eq(k, v) })
-    const { error } = await q
-    if (error) throw error
+    const { error, status } = await q
+    if (error) throw dbFeil(error, status)
   }
 }
+
+/** Be om ny innlogging når databasen svarer 401 (utløpt økt). Feiler stille – køen blir liggende uansett. */
+export function fornyOkt() { return sb.auth.refreshSession().catch(() => {}) }
 
 const urlCache = new Map()
 export async function fotoUrl(path) {
