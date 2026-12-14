@@ -3,6 +3,8 @@ import { fmtDate } from './tid.js'
 
 export function vurderTemp(it, v) {
   if (v === '' || v == null || isNaN(+v)) return null
+  // felt uten grense (bare «notér»): ingen vurdering
+  if (it.max == null && it.min == null && it.critMax == null && it.critMin == null) return null
   const x = +v
   if (it.critMax != null && x > it.critMax) return 'crit'
   if (it.critMin != null && x < it.critMin) return 'crit'

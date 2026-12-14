@@ -28,24 +28,38 @@ export function grenserI(t) {
   return ut
 }
 
+/** Mønster fra fila. «(?i)» foran = uavhengig av store/små bokstaver (JavaScript kjenner ikke den skrivemåten). */
+function monster(m) {
+  const s = String(m ?? '')
+  try { return s.startsWith('(?i)') ? new RegExp(s.slice(4), 'i') : new RegExp(s) } catch (e) { return null /* ugyldig mønster hoppes over */ }
+}
+
 function feltFraRegler(t, regler) {
   for (const r of regler || []) {
-    try { if (new RegExp(r.monster).test(t)) return [...r.felt] } catch (e) { /* ugyldig mønster hoppes over */ }
+    if (monster(r.monster)?.test(t)) return [...r.felt]
   }
   return null
 }
 
-/** Hvilken grense gjelder for felt nr. idx? Like mange felt som grenser = samme rekkefølge, ellers etter etikett. */
-function regelFor(navn, idx, felt, grenser, satt) {
+/**
+ * Hvilken grense gjelder for felt nr. idx?
+ * 1) feltnavnet står som etikett foran en grense («kjøl ≤ +4 °C») → den grensen
+ * 2) feltet «målt»: det som måles ifølge teksten («mål kjølen selv») → den grensen
+ * 3) like mange felt som grenser → samme rekkefølge, ellers første/siste grense
+ */
+function regelFor(navn, idx, felt, grenser, satt, t) {
   if (satt != null && /skap/i.test(navn) && felt.length > 1 && grenser.length === 1) {
     // varmeskapet er bare «satt på 75 °C» – varmholdingsgrensen gjelder for det som leses av
     return { min: 60, critMin: 48, krav: `satt på ${satt} °C · minst 60 °C` }
   }
   if (!grenser.length) return { krav: 'notér' }
-  if (grenser.length === felt.length) return regel(grenser[idx])
   const grunn = navn.toLowerCase().replace(/\s*\d+$/, '')
-  const treff = grenser.find((g) => g.etikett.toLowerCase().includes(grunn))
-  return regel(treff || grenser[Math.min(idx, grenser.length - 1)])
+  const medEtikett = (ord) => (ord.length < 3 ? null : grenser.find((g) => g.etikett && (g.etikett.toLowerCase().includes(ord) || ord.startsWith(g.etikett.toLowerCase()))))
+  let treff = medEtikett(grunn)
+  if (!treff && grunn === 'målt') treff = medEtikett(((t || '').match(/\bmål (\S+)/i) || [])[1]?.toLowerCase() || '')
+  if (treff) return regel(treff)
+  if (grenser.length === felt.length) return regel(grenser[idx])
+  return regel(grenser[Math.min(idx, grenser.length - 1)])
 }
 
 /**
@@ -69,7 +83,7 @@ export function sjekkTilItems(c, regler, { utenFelt = false } = {}) {
   const foto = /ta bilde/i.test(t)
   const temps = felt.map((navn, idx) => ({
     t: 'temp', valgfri: true, l: navn, lang: felt.length === 1 && /^(målt|verdi)$/.test(navn) ? t : `${t} · ${navn}`,
-    ...regelFor(navn, idx, felt, grenser, satt),
+    ...regelFor(navn, idx, felt, grenser, satt, t),
   }))
   const renMaaling = temps.length && /(^|:\s)(mål|les av)\b/i.test(t) && !/sjekk|spør|noter/i.test(t)
   if (renMaaling) return temps.map((x, n) => (n ? { ...x, under: true } : { ...x, hode: t }))
@@ -97,8 +111,21 @@ export function importerRundekortFil(j) {
     kort: {
       stand: ren(j.stand), grenser: (j.grenser || []).map(tilApp), vedAvvik: (j.ved_avvik || []).map(tilApp),
       hverStasjon: (j.hver_stasjon || []).map(tilApp), feltRegler: j.felt_regler || [],
+      // ekstra linje under «Ved avvik» bare på kort med ovn, grill eller fylling av varmeskap
+      vedAvvikCcp: j.ved_avvik_ccp?.tekst ? { naar: String(j.ved_avvik_ccp.naar || ''), etter: +j.ved_avvik_ccp.etter || 0, tekst: tilApp(j.ved_avvik_ccp.tekst) } : null,
     },
   }
+}
+
+/** «Ved avvik» for ett skift: fellesteksten, pluss CCP-linjen når et sjekkpunkt eller «Les logg» på kortet passer. */
+export function vedAvvikFor(s, kort) {
+  const linjer = [...(kort?.vedAvvik || [])]
+  const ccp = kort?.vedAvvikCcp
+  const re = ccp && monster(ccp.naar)
+  if (!re || !ccp.naar) return linjer
+  const tekster = [...(s.rute || []).flatMap((r) => (r.sjekk || []).map(sjekkTekst)), ...(s.lesLogg || [])]
+  if (tekster.some((x) => re.test(x))) linjer.splice(Math.min(ccp.etter + 1, linjer.length), 0, ccp.tekst)
+  return linjer
 }
 
 /* ---------- skift → runde ---------- */
@@ -128,7 +155,7 @@ export function skiftHode(s, kort) {
   return {
     nr: s.nr, dag: s.dag, dato: s.dato, horerTil: s.horerTil, natt: s.natt, merke: s.merke, fra: s.fra, til: s.til,
     fokus: s.fokus, start: s.start, husk: s.husk, lesLogg: s.lesLogg,
-    vedAvvik: kort?.vedAvvik || [], hverStasjon: kort?.hverStasjon || [], grenser: kort?.grenser || [], stand: kort?.stand || '',
+    vedAvvik: vedAvvikFor(s, kort), hverStasjon: kort?.hverStasjon || [], grenser: kort?.grenser || [], stand: kort?.stand || '',
   }
 }
 

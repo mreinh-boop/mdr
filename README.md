@@ -16,7 +16,7 @@ Zwei Betriebsarten:
 
 ---
 
-## Einrichtung für den ADV-Test (einmalig, ca. 30 Minuten)
+## Einrichtung (einmalig, ca. 30 Minuten)
 
 ### 1. GitHub: Repository anlegen
 1. Auf github.com → **New repository** → Name `ik-mat-kontroll`, **Private**, ohne README.
@@ -24,7 +24,7 @@ Zwei Betriebsarten:
    ```bash
    git init -b main
    git add .
-   git commit -m "IK-mat Kontroll: erste Version für ADV-Test"
+   git commit -m "IK-mat Kontroll: erste Version"
    git remote add origin https://github.com/<DEIN-NAME>/ik-mat-kontroll.git
    git push -u origin main
    ```
@@ -47,9 +47,9 @@ Zwei Betriebsarten:
 
 Danach: Handy → Adresse öffnen → einloggen → „Zum Startbildschirm hinzufügen".
 
-### 4. ADV-Plan laden
-Reiter **Plan → Importer plan** → `testdata/2665_ADV1_plan_model.json` (bzw. `2670_ADV2_…`).
-Die Dateien erzeugt der IK-MAT-Generator (`C:\Claude\IK-MAT\_build\gen_ikmat_plan_*.ps1`) ohnehin; bei geänderten Öffnungszeiten neu erzeugen und erneut importieren (gleiche Stevne-Nr. ersetzt die Planung, Runden bleiben).
+### 4. Plan laden
+Reiter **Plan → Importer plan / rundekort** → `_plan_model.json` aus dem Ordner des Arrangements (z. B. `C:\Claude\IK-MAT\2675_BUK3\`).
+Die Datei erzeugt der IK-MAT-Generator (`C:\Claude\IK-MAT\_build\gen_ikmat_plan_*.ps1`); bei geänderten Öffnungszeiten neu erzeugen und erneut importieren (gleiche Stevne-Nr. ersetzt die Planung, Runden bleiben).
 
 ### 5. Kontrollschichten mit Rundekort (BUK3 und später)
 Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator zusätzlich `rundekort_<event>.json` (z. B. `C:\Claude\IK-MAT\2675_BUK3\rundekort_buk3.json`). Diese Datei ist die Quelle – in der App wird nichts doppelt gepflegt.
@@ -60,6 +60,8 @@ Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator z
 - **Prüfpunkte:** Jede Zeile der Karte wird zu «OK / Avvik / Ikke aktuelt» plus einem Zahlenfeld je Messwert (Feldnamen aus `felt_regler` bzw. `felt` am Prüfpunkt). Die Grenze kommt aus dem Text (≥ 72 °C, ≤ +4 °C, ≤ −18 °C, < 10 °C …). Kritisch nach «Ved avvik»: kjøl über +7 °C, frys über −15 °C, warme Speisen unter 48 °C.
 - **Pflicht** ist pro Station nur das Foto, dazu Notiz bei Avvik und Foto bei kritisch. Alle anderen Felder dürfen leer bleiben; die App fragt vor dem Speichern einmal nach.
 - Im Text der Karten wird «Mitti» beim Import durch «appen» ersetzt.
+- **Grenze je Feld:** Steht der Feldname als Etikett vor einer Grenze («kjøl ≤ +4 °C»), gilt diese Grenze. Das Feld «målt» nimmt die Grenze dessen, was laut Text gemessen wird («mål kjølen selv» → kjøl). Sonst gilt die Reihenfolge. Eindeutig wird es mit `{"t": …, "felt": […], "grense": […]}` am Prüfpunkt.
+- **«Ved avvik» je Schicht:** `ved_avvik_ccp` (Zusatzzeile für Ofen, Grill, Füllen des Warmhalteschranks) erscheint nur auf Karten, bei denen ein Prüfpunkt oder «Les logg» auf `naar` passt.
 
 **Fünf Ansichten zum Vergleichen (Testphase).** In einer laufenden Schicht steht oben «Test · velg visning». Alle fünf schreiben dieselben Antworten, man kann mitten in der Schicht wechseln; die Wahl merkt sich das Gerät.
 
@@ -99,7 +101,7 @@ src/data/store.js      Zustand + Aktionen + Offline-Warteschlange
 src/data/sky.js        Supabase-Client, Abbildung App ↔ Tabellen
 src/views/*.vue        Plan, Runde, Skift (Rundekort), Station, Avvik, Rapporter, Login
 supabase/migrations/   0001 Datenbankschema, Zugriffsregeln (RLS), Sperr-Trigger, Foto-Bucket · 0002 Kontrollskift
-testdata/              _plan_model.json für ADV1 (2665) und ADV2 (2670); testdata/_lokal/ = lokale Testkopien, nicht im Repository
+testdata/_lokal/       lokale Testkopien der BUK3-Dateien für «Hent BUK3-testdata», nicht im Repository
 ```
 
 ## Regeln, die die Datenbank selbst durchsetzt

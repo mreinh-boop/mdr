@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { BccButton, BccInput } from '@bcc-code/component-library-vue'
 import { S, app, go, melding, finnStevne, startSkift } from '../data/store.js'
-import { skiftNokkel, sjekkTekst } from '../lib/rundekort.js'
+import { skiftNokkel, sjekkTekst, skiftHode } from '../lib/rundekort.js'
 import { fmtDate } from '../lib/tid.js'
 import HuskBoks from '../components/HuskBoks.vue'
 import SkiftInfo from '../components/SkiftInfo.vue'
@@ -60,7 +60,7 @@ function rapport(r) { go({ tab: 'rapporter', view: 'rapport', r: r.id, back: app
       <ul class="pl-5 list-disc flex flex-col gap-1"><li v-for="l in s.lesLogg" :key="l">{{ l }}</li></ul>
     </section>
 
-    <SkiftInfo :k="st.rundekort" />
+    <SkiftInfo :k="skiftHode(s, st.rundekort)" />
 
     <section v-if="paagaar" class="kort flex flex-col gap-2">
       <span class="liten">Skiftet er startet av <b>{{ paagaar.kontrollor }}</b> ({{ paagaar.steder.filter((x) => x.ferdig).length }} av {{ paagaar.steder.length }} stasjoner kontrollert).</span>
