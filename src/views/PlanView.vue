@@ -34,6 +34,22 @@ async function lesFil(e) {
     try { lest.push(JSON.parse((await f.text()).replace(/^﻿/, ''))) }
     catch (err) { melding(`Kunne ikke lese ${f.name}: ${err.message}`) }
   }
+  await importerData(lest)
+}
+/** Bare ved lokal test på PC-en: henter kopiene i testdata/_lokal (finnes ikke i den publiserte appen). */
+const kanHenteTestdata = import.meta.env.DEV && app.modus === 'lokal'
+async function hentTestdata() {
+  const lest = []
+  for (const navn of ['_plan_model.json', 'rundekort_buk3.json']) {
+    try {
+      const r = await fetch('/testdata/_lokal/' + navn)
+      if (!r.ok) throw new Error('finnes ikke')
+      lest.push(JSON.parse((await r.text()).replace(/^﻿/, '')))
+    } catch (err) { melding(`testdata/_lokal/${navn}: ${err.message}`) }
+  }
+  await importerData(lest)
+}
+async function importerData(lest) {
   const erKort = (j) => Array.isArray(j?.skift) && !Array.isArray(j?.dager)
   // dagsplanen først – rundekortene henger på stevnet
   lest.sort((a, b) => erKort(a) - erKort(b))
@@ -89,6 +105,7 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
     <div class="flex gap-2 flex-wrap">
       <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
       <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
+      <BccButton v-if="kanHenteTestdata" label="Hent BUK3-testdata" size="small" severity="secondary" @click="hentTestdata" />
     </div>
   </section>
 
@@ -105,6 +122,7 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
       <div class="flex gap-2 flex-wrap pt-1">
         <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" severity="secondary" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
         <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
+        <BccButton v-if="kanHenteTestdata" label="Hent BUK3-testdata" size="small" severity="secondary" @click="hentTestdata" />
         <BccButton label="Slett" size="small" severity="secondary" text @click="bekreftSlett = true" />
       </div>
       <div v-if="bekreftSlett" class="bekreft flex flex-col gap-2 liten">

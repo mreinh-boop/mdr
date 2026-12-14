@@ -76,3 +76,118 @@ h3.tittel { font-family: Archivo, system-ui, sans-serif; font-weight: 700; font-
 .felt > input, .felt > select, .felt > textarea, input.inp, select.inp { font: inherit; font-size: 15px; color: var(--a-fg); background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 8px; padding: 10px 12px; width: 100%; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); background: var(--a-fg); color: var(--a-surface); padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 50; max-width: 90vw; text-align: center; }
 details > summary { cursor: pointer; }
+
+/* ---------- felles for skiftvisningene ---------- */
+.visvelger { border: 1px dashed var(--a-line); border-radius: 12px; padding: 10px 12px; }
+.tall-pm { font: inherit; font-weight: 700; width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--a-line); background: var(--a-surface); color: var(--a-fg); cursor: pointer; flex: none; }
+.tall { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tall-navn { font-size: 12px; font-weight: 600; color: var(--a-muted); }
+.tall-boks { display: flex; align-items: center; gap: 4px; }
+.tall-boks input { font: inherit; font-family: ui-monospace, monospace; font-size: 18px; text-align: right; width: 84px; padding: 8px 10px; border: 1px solid var(--a-line); border-radius: 8px; background: var(--a-surface); color: var(--a-fg); }
+.tall-boks i { font-style: normal; font-size: 12px; color: var(--a-muted); }
+.tall-krav { font-size: 11.5px; color: var(--a-muted); }
+.tall.ok input { border-color: var(--a-ok); background: var(--a-ok-bg); }
+.tall.warn input { border-color: var(--a-warn); background: var(--a-warn-bg); }
+.tall.crit input { border-color: var(--a-crit); background: var(--a-crit-bg); }
+.tall.warn .tall-krav { color: var(--a-warn); font-weight: 600; }
+.tall.crit .tall-krav { color: var(--a-crit); font-weight: 700; }
+.tall.stor { align-items: center; width: 100%; }
+.tall.stor .tall-navn { font-size: 14px; }
+.tall.stor input { font-size: 34px; width: 170px; padding: 12px 14px; text-align: center; }
+.tall.stor .tall-boks i { font-size: 18px; }
+.tall.stor .tall-krav { font-size: 14px; }
+.tall.liten .tall-navn { font-size: 10.5px; }
+.tall.liten { align-items: center; }
+.tall.liten input { font-size: 15px; width: 54px; padding: 6px; }
+.tall.liten .tall-boks { gap: 3px; }
+.tall.liten .tall-boks i, .tall.liten .tall-krav { display: none; }
+.tall.liten .tall-pm { width: 26px; height: 32px; }
+.kravrad { display: flex; flex-direction: column; gap: 6px; }
+.kravrad .inp { font-size: 14px; padding: 8px 10px; }
+.kravrad .filknapp { color: var(--a-fg); }
+.kravrad .filknapp.pakrevd, .mgl .filknapp { border-color: var(--a-crit); color: var(--a-crit); font-weight: 600; }
+.mgl .inp { border-color: var(--a-crit); }
+
+/* stasjonene som små knapper (steg + hurtig) */
+.steg-rute { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.steg-rute button { font: inherit; font-family: ui-monospace, monospace; font-size: 12.5px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--a-line); background: var(--a-surface); color: var(--a-muted); cursor: pointer; flex: 1 0 auto; }
+.steg-rute button.ferdig { background: var(--a-ok-bg); color: var(--a-ok); border-color: var(--a-ok-bg); font-weight: 700; }
+.steg-rute button.her { border-color: var(--a-brand); box-shadow: inset 0 0 0 1px var(--a-brand); color: var(--a-fg); font-weight: 700; }
+
+/* 2 · steg for steg */
+.steg-kort { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 16px; padding: 22px 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; min-height: 52vh; justify-content: center; }
+.steg-stor { font-size: 44px; font-weight: 700; line-height: 1; color: var(--a-brand); }
+.steg-tittel { font-family: Archivo, system-ui, sans-serif; font-size: 22px; line-height: 1.2; }
+.steg-tekst { font-size: 19px; line-height: 1.35; font-weight: 600; }
+.steg-liste { text-align: left; list-style: disc; padding-left: 18px; color: var(--a-muted); margin: 0; }
+.steg-knapper { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.steg-knapper button { font: inherit; font-size: 18px; font-weight: 700; padding: 18px; border-radius: 12px; border: 2px solid var(--a-line); background: var(--a-surface); color: var(--a-fg); cursor: pointer; }
+.steg-knapper button.ja { border-color: var(--a-ok); color: var(--a-ok); }
+.steg-knapper button.nei { border-color: var(--a-crit); color: var(--a-crit); }
+.steg-knapper button[aria-pressed='true'].ja { background: var(--a-ok); color: #fff; }
+.steg-knapper button[aria-pressed='true'].nei { background: var(--a-crit); color: #fff; }
+.steg-knapper button[aria-pressed='true'].ia { background: var(--a-muted); border-color: var(--a-muted); color: #fff; }
+
+/* 3 · tidslinje */
+.tl { display: flex; flex-direction: column; }
+.tl-rad { display: grid; grid-template-columns: 46px 1fr; gap: 0 6px; scroll-margin-top: 64px; }
+.tl-punkter .sp { padding: 12px 10px; }
+.tl-punkter .seg button { padding: 11px 2px; font-size: 14px; }
+.tl-punkter .feltnavn { min-width: 52px; }
+.tl-tid { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; padding-top: 14px; }
+.tl-tid::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--a-line); }
+.tl-rad:first-child .tl-tid::before { top: 18px; }
+.tl-rad:last-child .tl-tid::before { bottom: calc(100% - 44px); }
+.tl-tid > * { position: relative; z-index: 1; }
+.tl-tid .mono { background: var(--a-bg); padding: 1px 2px; font-weight: 700; color: var(--a-fg); }
+.tl-prikk { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--a-line); background: var(--a-surface); display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; }
+.tl-rad.ferdig.ok .tl-prikk { background: var(--a-ok); border-color: var(--a-ok); }
+.tl-rad.ferdig.warn .tl-prikk { background: var(--a-warn); border-color: var(--a-warn); }
+.tl-rad.ferdig.crit .tl-prikk { background: var(--a-crit); border-color: var(--a-crit); }
+.tl-rad.apen .tl-prikk { border-color: var(--a-brand); box-shadow: 0 0 0 3px var(--a-brand-soft); }
+.tl-kort { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 12px; margin: 5px 0; overflow: hidden; min-width: 0; }
+.tl-rad.apen .tl-kort { border-color: var(--a-brand); }
+.tl-rad.ferdig:not(.apen) .tl-kort { background: transparent; }
+.tl-hode { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tl-punkter { border-top: 1px solid var(--a-line); }
+.tl-fot { padding: 12px 14px; border-top: 1px solid var(--a-line); }
+
+/* 4 · rundekort (som papirkortet) */
+.rk { background: #fffef9; border: 1.5px solid var(--a-fg); border-radius: 4px; color: var(--a-fg); }
+.rk-hode { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--a-brand); color: #fff; }
+.rk-kl { font-size: 15px; font-weight: 700; }
+.rk-kol, .rk-rad { display: grid; grid-template-columns: minmax(0, 1fr) 40px 94px; }
+.rk-kol { border-bottom: 1.5px solid var(--a-fg); font-size: 10px; }
+.rk-kol > span { padding: 3px 8px; }
+.rk-kol > span + span, .rk-rad > span + span { border-left: 1px solid var(--a-fg); text-align: center; }
+.rk-rad { border-bottom: 1px solid var(--a-line); }
+.rk-rad.bad { background: var(--a-warn-bg); }
+.rk-rad.critq { background: var(--a-crit-bg); }
+.rk-tekst { padding: 8px; font-size: 13px; line-height: 1.35; }
+.rk-ok { display: grid; place-items: center; padding: 6px 0; }
+.rk-tall { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; }
+.rk-kryss { width: 30px; height: 30px; border: 1.5px solid var(--a-fg); border-radius: 3px; background: #fff; font: inherit; font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer; color: var(--a-fg); flex: none; }
+.rk-kryss.ja { color: var(--a-ok); }
+.rk-kryss.nei { color: #fff; background: var(--a-crit); border-color: var(--a-crit); }
+.rk-kryss.ia { color: var(--a-muted); }
+.rk-krav { padding: 6px 8px 8px; border-bottom: 1px solid var(--a-line); background: var(--a-warn-bg); }
+.rk-fot { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.rk-krit { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.rk-krit.paa { color: var(--a-crit); font-weight: 700; }
+.rk-sign { font: inherit; font-weight: 700; padding: 10px; border: 1.5px solid var(--a-fg); border-radius: 4px; background: #fff; color: var(--a-fg); cursor: pointer; }
+.rk.ferdig .rk-sign { border-style: dashed; font-weight: 500; color: var(--a-muted); }
+
+/* 5 · hurtig */
+.hu { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 14px; overflow: hidden; }
+.hu-hode { display: flex; flex-direction: column; gap: 2px; padding: 14px; background: var(--a-brand-soft); }
+.hu-hode b { font-family: Archivo, system-ui, sans-serif; font-size: 19px; }
+.hu-rad { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--a-line); }
+.hu-rad.bad { background: var(--a-warn-bg); }
+.hu-rad.critq { background: var(--a-crit-bg); }
+.hu-tekst { font-size: 14px; line-height: 1.35; }
+.hu-tall { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.hu-merke { font: inherit; font-size: 13px; font-weight: 700; min-width: 44px; height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--a-line); background: var(--a-surface); color: var(--a-ok); cursor: pointer; flex: none; }
+.hu-merke.nei { background: var(--a-crit); border-color: var(--a-crit); color: #fff; }
+.hu-merke.ia { background: var(--a-muted); border-color: var(--a-muted); color: #fff; }
+.hu-fot { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-top: 1px solid var(--a-line); }
+.hu-ok { font: inherit; font-size: 17px; font-weight: 700; padding: 16px; border: 0; border-radius: 12px; background: var(--a-ok); color: #fff; cursor: pointer; }

@@ -28,6 +28,12 @@ const visNotat = computed(() => krav.value.note || props.svar.note || aapneNotat
 const visFoto = computed(() => krav.value.photo || props.svar.photo || props.it.t === 'photo' || props.it.foto || (props.it.ok && props.svar.v === 'nei'))
 const kanNotat = computed(() => props.it.valgfri && props.it.t !== 'temp' && !visNotat.value && !props.ro)
 const iGruppe = computed(() => props.it.under || props.it.hode)
+// iPhone-talltastaturet har ikke minustegn: egen ±-knapp på frysefelt
+const minus = computed(() => props.it.t === 'temp' && props.it.max != null && props.it.max < 0)
+function snu() {
+  const v = String(props.svar.v ?? '')
+  emit('svar', { v: v.startsWith('-') ? v.slice(1) : '-' + v })
+}
 
 function velg(v) {
   // valgfrie punkter kan nullstilles ved å trykke på samme svar igjen
@@ -52,6 +58,7 @@ async function velgFoto(e) {
 
     <div v-else-if="it.t === 'temp'" class="flex items-center gap-x-3 gap-y-1 flex-wrap">
       <span v-if="iGruppe" class="feltnavn">{{ it.l }}</span>
+      <button v-if="minus && !ro" type="button" class="tall-pm" aria-label="Bytt fortegn" @click="snu">±</button>
       <input class="inp mono" style="max-width: 110px; font-size: 18px; text-align: right" type="text" inputmode="decimal" :value="svar.v ?? ''" :disabled="ro" :aria-label="it.lang || it.l"
         @input="emit('svar', { v: $event.target.value.replace(',', '.').replace(/[^\d.\-−]/g, '').replace('−', '-') })" />
       <span class="mono muted">{{ it.unit || '°C' }}</span>

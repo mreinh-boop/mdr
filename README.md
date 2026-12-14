@@ -61,6 +61,20 @@ Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator z
 - **Pflicht** ist pro Station nur das Foto, dazu Notiz bei Avvik und Foto bei kritisch. Alle anderen Felder dürfen leer bleiben; die App fragt vor dem Speichern einmal nach.
 - Im Text der Karten wird «Mitti» beim Import durch «appen» ersetzt.
 
+**Fünf Ansichten zum Vergleichen (Testphase).** In einer laufenden Schicht steht oben «Test · velg visning». Alle fünf schreiben dieselben Antworten, man kann mitten in der Schicht wechseln; die Wahl merkt sich das Gerät.
+
+| Nr. | Ansicht | Idee | Code |
+|---|---|---|---|
+| 1 | Liste | Stationsliste, eine Seite je Station, große Knöpfe | `RundeView.vue` + `StasjonView.vue` |
+| 2 | Steg for steg | ein Punkt je Bildschirm, springt bei «OK» von selbst weiter | `views/skift/SkiftSteg.vue` |
+| 3 | Tidslinje | ganze Schicht auf einer Seite entlang der Uhrzeit, Station klappt auf | `views/skift/SkiftTidslinje.vue` |
+| 4 | Rundekort | wie die Papierkarte: Tabelle, Kästchen ✓ / ✗ / –, Zahl in der Spalte | `views/skift/SkiftKort.vue` |
+| 5 | Hurtig | nur Zahlen und Abweichungen, der Rest wird mit «Alt annet OK» gespeichert | `views/skift/SkiftHurtig.vue` |
+
+Wenn die Entscheidung gefallen ist: die übrigen Dateien in `views/skift/` und den Umschalter in `RundeView.vue` entfernen (Liste der Ansichten: `src/lib/skiftvis.js`).
+
+**Ohne Internet auf dem PC testen:** `Start-lokal-test.cmd` doppelklicken → Browser öffnet `http://localhost:5174` im Testmodus (keine Datenbank, Daten nur in diesem Browser). Unter **Plan** lädt «Hent BUK3-testdata» die Kopien aus `testdata/_lokal/`.
+
 ---
 
 ## Entwicklung auf diesem PC

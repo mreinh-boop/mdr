@@ -7,8 +7,17 @@ import { huskFor } from '../lib/plan.js'
 import { skiftForDag, skiftNokkel, skiftNaa } from '../lib/rundekort.js'
 import { today, fmtDate, sorterSteder, aapenNaa } from '../lib/tid.js'
 import { statusFor } from '../lib/vurdering.js'
+import { VISNINGER, visning } from '../lib/skiftvis.js'
 import HuskBoks from '../components/HuskBoks.vue'
 import SkiftInfo from '../components/SkiftInfo.vue'
+import SkiftSteg from './skift/SkiftSteg.vue'
+import SkiftTidslinje from './skift/SkiftTidslinje.vue'
+import SkiftKort from './skift/SkiftKort.vue'
+import SkiftHurtig from './skift/SkiftHurtig.vue'
+
+/* ---------- visning av kontrollskiftet (testfase: fem ulike måter å jobbe på) ---------- */
+const VISNING_KOMP = { steg: SkiftSteg, tidslinje: SkiftTidslinje, kort: SkiftKort, hurtig: SkiftHurtig }
+const valgtVis = computed(() => VISNINGER.find((v) => v.id === visning.value) || VISNINGER[0])
 
 /* ---------- aktiv runde ---------- */
 const aktiv = computed(() => S.runder.find((r) => r.id === S.aktiv && !r.last))
@@ -83,13 +92,23 @@ function apneSkift(s) {
       <span class="liten muted">{{ aktiv.event }}</span>
     </section>
     <template v-if="aktiv.skift">
-      <section class="kort flex flex-col gap-1 liten">
-        <div><span class="muted">Start: </span><b>{{ aktiv.skift.start }}</b></div>
-        <div v-if="aktiv.skift.fokus" class="muted">{{ aktiv.skift.fokus }}</div>
+      <section class="visvelger flex flex-col gap-2">
+        <span class="overtekst">Test · velg visning</span>
+        <div class="chips">
+          <button v-for="(v, n) in VISNINGER" :key="v.id" class="chip" :aria-pressed="valgtVis.id === v.id" @click="visning = v.id">{{ n + 1 }} · {{ v.navn }}</button>
+        </div>
+        <span class="liten muted">{{ valgtVis.om }}. Svarene er de samme i alle visninger – du kan bytte når som helst.</span>
       </section>
-      <HuskBoks :husk="aktiv.skift.husk || []" />
+      <template v-if="valgtVis.id !== 'steg'">
+        <section class="kort flex flex-col gap-1 liten">
+          <div><span class="muted">Start: </span><b>{{ aktiv.skift.start }}</b></div>
+          <div v-if="aktiv.skift.fokus" class="muted">{{ aktiv.skift.fokus }}</div>
+        </section>
+        <HuskBoks :husk="aktiv.skift.husk || []" />
+      </template>
     </template>
-    <div class="liste">
+    <component :is="VISNING_KOMP[valgtVis.id]" v-if="aktiv.skift && VISNING_KOMP[valgtVis.id]" :key="aktiv.id + valgtVis.id" :r="aktiv" />
+    <div v-else class="liste">
       <button v-for="rs in aktiv.steder" :key="rs.id" class="rad" @click="apneSted(rs)">
         <span v-if="aktiv.skift" class="mono" style="min-width: 42px">{{ rs.def.kl }}</span>
         <span class="flex-1 min-w-0">
@@ -104,7 +123,7 @@ function apneSkift(s) {
         <span class="pille" :class="statusFor(rs).c">{{ statusFor(rs).t }}</span>
       </button>
     </div>
-    <SkiftInfo v-if="aktiv.skift" :k="aktiv.skift" :vis="['vedAvvik', 'grenser']" />
+    <SkiftInfo v-if="aktiv.skift" :k="aktiv.skift" :vis="valgtVis.id === 'liste' ? ['vedAvvik', 'grenser'] : ['hverStasjon', 'vedAvvik', 'grenser']" />
     <div v-if="bekreftLas" class="bekreft flex flex-col gap-2">
       <b>Låse runden?</b>
       <span class="liten">{{ ferdige }} av {{ aktiv.steder.length }} steder er kontrollert. Etterpå kan ingen svar endres.</span>
