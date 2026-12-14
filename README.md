@@ -16,6 +16,8 @@ Zwei Betriebsarten:
   - **Vorübergehende Störung** (kein Netz, Supabase antwortet mit 5xx/429, Anmeldung abgelaufen = 401): alles bleibt in der Warteschlange und wird alle 15 Sekunden erneut versucht.
   - **Von der Datenbank abgelehnt** (z. B. Regelverstoß, gesperrte Runde): der Eintrag bleibt auf dem Gerät, oben steht dauerhaft eine rote Zeile «… ikke lagret i databasen» mit «Prøv igjen», Details und «Forkast endringene». Solange dort etwas steht, überschreibt der Datenbankstand die Daten auf dem Gerät nicht. Wird derselbe Eintrag korrigiert, ersetzt die neue Fassung die abgelehnte.
   - Test dazu (nachgestellte Daten-API, 11 Fälle, kein Supabase nötig): `node tests/test_synk.mjs` im App-Ordner.
+  - Test des Imports über mehrere Geräte (Tagesplan + Rundekort in jeder Reihenfolge, wiederholt): `node tests/test_import.mjs` – nimmt die lokalen Kopien in `testdata/_lokal` oder einen Ordner als Argument.
+  - **Schichten hängen am Stevne.** Wird das Stevne gelöscht und danach nur der Tagesplan importiert, sind die Schichten weg, bis die Rundekort-Datei erneut importiert wird. Die Rückfrage vor dem Löschen nennt deshalb die Zahl der Schichten.
 
 ---
 

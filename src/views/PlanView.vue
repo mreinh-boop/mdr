@@ -126,7 +126,8 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
         <BccButton label="Slett" size="small" severity="secondary" text @click="bekreftSlett = true" />
       </div>
       <div v-if="bekreftSlett" class="bekreft flex flex-col gap-2 liten">
-        <span>Slette planen for «{{ st.navn }}»? Runder og rapporter som er gjort, blir liggende.</span>
+        <span>Slette planen<template v-if="st.skift?.length"> og de {{ st.skift.length }} kontrollskiftene</template> for «{{ st.navn }}»? Runder og rapporter som er gjort, blir liggende.</span>
+        <span v-if="st.skift?.length">Kontrollskiftene må da importeres på nytt fra rundekort-fila.</span>
         <div class="flex gap-2"><BccButton label="Slett planen" severity="danger" size="small" @click="slett" /><BccButton label="Avbryt" severity="secondary" size="small" @click="bekreftSlett = false" /></div>
       </div>
     </section>
