@@ -47,6 +47,13 @@ Zwei Betriebsarten:
 
 Danach: Handy → Adresse öffnen → einloggen → „Zum Startbildschirm hinzufügen".
 
+**Achtung, zwei Repositories (Stand 14.12.2026).** Das Vercel-Projekt `mdr-ikmat` baut aus `mreinh-boop/mdr-ikmat` (privat, von Vercel beim Anlegen erzeugt). Entwickelt wurde in `mreinh-boop/mdr`. Beide haben seit dem 14.12. denselben Verlauf. Live geht nur, was in `mdr-ikmat` auf `main` landet – deshalb immer an beide pushen:
+```bash
+git push origin main    # mreinh-boop/mdr
+git push vercel main    # mreinh-boop/mdr-ikmat → löst den Vercel-Build aus
+```
+Nach dem Push prüfen, ob unter Vercel → Deployments ein neuer Eintrag «Ready» steht. Sauberer wäre ein einziges Repository (in Vercel unter Settings → Git umhängen oder `mdr` aufgeben).
+
 ### 4. Plan laden
 Reiter **Plan → Importer plan / rundekort** → `_plan_model.json` aus dem Ordner des Arrangements (z. B. `C:\Claude\IK-MAT\2675_BUK3\`).
 Die Datei erzeugt der IK-MAT-Generator (`C:\Claude\IK-MAT\_build\gen_ikmat_plan_*.ps1`); bei geänderten Öffnungszeiten neu erzeugen und erneut importieren (gleiche Stevne-Nr. ersetzt die Planung, Runden bleiben).
