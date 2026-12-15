@@ -12,7 +12,7 @@ Stack nach BCC-Vorgabe: **Vue 3 + Tailwind + BCC Component Library** (`@bcc-code
 
 Zwei Betriebsarten:
 - **Lokaler Testmodus** (ohne Supabase-Schlüssel): alles nur im Browser des Geräts.
-- **Sky-Modus** (mit Supabase): gemeinsame Daten für alle Kontrollører, Login mit E-Mail + Passwort, Fotos im Storage. Änderungen gehen in eine Warteschlange auf dem Gerät und werden gesendet, sobald Netz da ist (Strandsonen/Festplassen).
+- **Sky-Modus** (mit Supabase): gemeinsame Daten für alle Kontrollører, Login mit Benutzername oder E-Mail + Passwort, Fotos im Storage. Änderungen gehen in eine Warteschlange auf dem Gerät und werden gesendet, sobald Netz da ist (Strandsonen/Festplassen).
   - **Vorübergehende Störung** (kein Netz, Supabase antwortet mit 5xx/429, Anmeldung abgelaufen = 401): alles bleibt in der Warteschlange und wird alle 15 Sekunden erneut versucht.
   - **Von der Datenbank abgelehnt** (z. B. Regelverstoß, gesperrte Runde): der Eintrag bleibt auf dem Gerät, oben steht dauerhaft eine rote Zeile «… ikke lagret i databasen» mit «Prøv igjen», Details und «Forkast endringene». Solange dort etwas steht, überschreibt der Datenbankstand die Daten auf dem Gerät nicht. Wird derselbe Eintrag korrigiert, ersetzt die neue Fassung die abgelehnte.
   - Test dazu (nachgestellte Daten-API, 11 Fälle, kein Supabase nötig): `node tests/test_synk.mjs` im App-Ordner.
@@ -39,6 +39,7 @@ Zwei Betriebsarten:
 2. **SQL Editor** → Inhalt von `supabase/migrations/0001_ikmat_schema.sql` einfügen → **Run**. Danach dasselbe mit `0002_kontrollskift.sql` (Kontrollschichten mit Rundekort). (Beide dürfen mehrfach laufen.)
 3. **Authentication → Sign In / Providers → Email**: aktiviert lassen, **„Allow new users to sign up" ausschalten** – nur angelegte Nutzer kommen rein.
 4. **Authentication → Users → Add user → Create new user**: E-Mail + Passwort eintragen, **„Auto Confirm User" anhaken**. So werden die Kontrollører angelegt (zuerst nur du selbst). Es wird keine E-Mail verschickt – das Passwort gibst du der Person selbst.
+   **Nur mit Benutzername:** Supabase verlangt eine Adresse, sie muss aber kein echtes Postfach sein. Den Nutzer als `<name>@kmdr.de` anlegen, dann reicht in der App der `<name>` – die Domain ergänzt die App (`src/lib/bruker.js`, Test: `node tests/test_bruker.mjs`). Groß/klein ist egal, volle Adressen gehen weiter. Ein neues Passwort setzt man für solche Zugänge nur in Supabase (es kommt keine Mail an). Den echten Namen nicht ins Repository schreiben.
 5. (Login per E-Mail-Link/Code braucht einen eigenen Mailserver/SMTP und ist deshalb für den Test nicht eingebaut.)
 6. **Project Settings → API**: `Project URL` und `anon public`-Key kopieren (der anon-Key ist öffentlich, kein Geheimnis – die Regeln in der Datenbank schützen die Daten).
 

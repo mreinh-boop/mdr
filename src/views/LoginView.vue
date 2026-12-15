@@ -2,22 +2,24 @@
 import { ref } from 'vue'
 import { BccButton, BccInput, BccMessage } from '@bcc-code/component-library-vue'
 import { loggInn } from '../data/store.js'
+import { tilEpost, visBruker } from '../lib/bruker.js'
 
-const epost = ref(localStorage.getItem('ikmat-epost') || '')
+const bruker = ref(visBruker(localStorage.getItem('ikmat-epost')))
 const passord = ref('')
 const feil = ref('')
 const venter = ref(false)
 
 async function send() {
   feil.value = ''
-  if (!/\S+@\S+\.\S+/.test(epost.value) || !passord.value) { feil.value = 'Skriv inn e-post og passord'; return }
+  const epost = tilEpost(bruker.value)
+  if (!epost || !passord.value) { feil.value = 'Skriv inn brukernavn og passord.'; return }
   venter.value = true
   try {
-    await loggInn(epost.value.trim(), passord.value)
-    localStorage.setItem('ikmat-epost', epost.value.trim())
+    await loggInn(epost, passord.value)
+    localStorage.setItem('ikmat-epost', epost)
     passord.value = ''
   } catch (e) {
-    feil.value = /invalid/i.test(e.message) ? 'Feil e-post eller passord.' : 'Innlogging feilet: ' + e.message
+    feil.value = /invalid/i.test(e.message) ? 'Feil brukernavn eller passord.' : 'Innlogging feilet: ' + e.message
   } finally { venter.value = false }
 }
 </script>
@@ -33,8 +35,8 @@ async function send() {
     <div class="wrap py-6 flex flex-col gap-4">
       <form class="kort flex flex-col gap-3" @submit.prevent="send">
         <h2 class="tittel">Logg inn</h2>
-        <label class="felt">E-post
-          <BccInput v-model="epost" type="email" inputmode="email" autocomplete="username" placeholder="fornavn.etternavn@bcc.no" />
+        <label class="felt">Brukernavn eller e-post
+          <BccInput v-model="bruker" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
         </label>
         <label class="felt">Passord
           <BccInput v-model="passord" type="password" autocomplete="current-password" />

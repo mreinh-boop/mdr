@@ -4,6 +4,7 @@ import { BccAppNavigation } from '@bcc-code/component-library-vue'
 import { EventNoteIcon, FactCheckIcon, WarningIcon, DescriptionIcon } from '@bcc-code/icons-vue'
 import { S, app, go, oppdaterFraSky, loggUt, provAvvistIgjen, forkastAvvist } from './data/store.js'
 import { fmtDate } from './lib/tid.js'
+import { visBruker } from './lib/bruker.js'
 import LoginView from './views/LoginView.vue'
 import PlanView from './views/PlanView.vue'
 import RundeView from './views/RundeView.vue'
@@ -80,7 +81,7 @@ function forkast() {
       <div class="wrap py-4 flex flex-col gap-4">
         <component :is="visning" :key="(app.route.view || app.route.tab) + (app.route.r || '') + (app.route.rs || '') + (app.route.sk || '')" />
         <div v-if="app.modus === 'sky' && app.route.tab === 'rapporter' && !app.route.view" class="liten muted flex gap-2 items-center">
-          Innlogget som {{ app.bruker?.email }} · <button class="underline" @click="loggUt">Logg ut</button>
+          Innlogget som {{ visBruker(app.bruker?.email) }} · <button class="underline" @click="loggUt">Logg ut</button>
         </div>
       </div>
     </main>
