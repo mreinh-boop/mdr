@@ -5,6 +5,7 @@ import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
 import { skiftSteder, skiftHode } from '../lib/rundekort.js'
+import { erFelles } from '../lib/bruker.js'
 
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
@@ -288,6 +289,17 @@ export function lasRunde(r) {
   r.last = true; r.lastTid = nowTime(); S.aktiv = null
   upsertRundeHode(r)
   planleggSynk(100)
+}
+
+/** Låste runder er dokumentasjon: den felles innloggingen kan bare slette runder som pågår (databasen sjekker det samme). */
+export const kanSletteRunde = (r) => !r.last || app.modus !== 'sky' || !erFelles(app.bruker?.email)
+
+/** Runden og avvikene forsvinner fra appen på alle enheter. I databasen blir raden liggende, merket som slettet. */
+export function slettRunde(r) {
+  S.runder.splice(S.runder.findIndex((x) => x.id === r.id), 1)
+  S.avvik = S.avvik.filter((a) => a.runde !== r.id)
+  if (S.aktiv === r.id) S.aktiv = null
+  upsert('runde', { ...rad.runde(r), slettet: new Date().toISOString() })
 }
 
 /* ---------- AVVIK ---------- */

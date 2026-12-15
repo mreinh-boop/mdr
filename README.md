@@ -17,6 +17,7 @@ Zwei Betriebsarten:
   - **Von der Datenbank abgelehnt** (z. B. Regelverstoß, gesperrte Runde): der Eintrag bleibt auf dem Gerät, oben steht dauerhaft eine rote Zeile «… ikke lagret i databasen» mit «Prøv igjen», Details und «Forkast endringene». Solange dort etwas steht, überschreibt der Datenbankstand die Daten auf dem Gerät nicht. Wird derselbe Eintrag korrigiert, ersetzt die neue Fassung die abgelehnte.
   - Test dazu (nachgestellte Daten-API, 11 Fälle, kein Supabase nötig): `node tests/test_synk.mjs` im App-Ordner.
   - Test des Imports über mehrere Geräte (Tagesplan + Rundekort in jeder Reihenfolge, wiederholt): `node tests/test_import.mjs` – nimmt die lokalen Kopien in `testdata/_lokal` oder einen Ordner als Argument.
+  - Test für Löschen (zwei Geräte) und Tagesstatus: `node tests/test_runder.mjs`.
   - **Schichten hängen am Stevne.** Wird das Stevne gelöscht und danach nur der Tagesplan importiert, sind die Schichten weg, bis die Rundekort-Datei erneut importiert wird. Die Rückfrage vor dem Löschen nennt deshalb die Zahl der Schichten.
 
 ---
@@ -36,7 +37,7 @@ Zwei Betriebsarten:
 
 ### 2. Supabase: Datenbank
 1. Auf supabase.com Konto anlegen → **New project**: Name `ik-mat-kontroll`, Region **Frankfurt (eu-central-1)**, sicheres DB-Passwort (nur im Passwortmanager ablegen).
-2. **SQL Editor** → Inhalt von `supabase/migrations/0001_ikmat_schema.sql` einfügen → **Run**. Danach dasselbe mit `0002_kontrollskift.sql` (Kontrollschichten mit Rundekort). (Beide dürfen mehrfach laufen.)
+2. **SQL Editor** → Inhalt von `supabase/migrations/0001_ikmat_schema.sql` einfügen → **Run**. Danach dasselbe mit `0002_kontrollskift.sql` (Kontrollschichten mit Rundekort) und `0003_slett_runde.sql` (Runden löschen). (Alle dürfen mehrfach laufen.)
 3. **Authentication → Sign In / Providers → Email**: aktiviert lassen, **„Allow new users to sign up" ausschalten** – nur angelegte Nutzer kommen rein.
 4. **Authentication → Users → Add user → Create new user**: E-Mail + Passwort eintragen, **„Auto Confirm User" anhaken**. So werden die Kontrollører angelegt (zuerst nur du selbst). Es wird keine E-Mail verschickt – das Passwort gibst du der Person selbst.
    **Nur mit Benutzername:** Supabase verlangt eine Adresse, sie muss aber kein echtes Postfach sein. Den Nutzer als `<name>@kmdr.de` anlegen, dann reicht in der App der `<name>` – die Domain ergänzt die App (`src/lib/bruker.js`, Test: `node tests/test_bruker.mjs`). Groß/klein ist egal, volle Adressen gehen weiter. Ein neues Passwort setzt man für solche Zugänge nur in Supabase (es kommt keine Mail an). Den echten Namen nicht ins Repository schreiben.
@@ -76,6 +77,8 @@ Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator z
 - **Grenze je Feld:** Steht der Feldname als Etikett vor einer Grenze («kjøl ≤ +4 °C»), gilt diese Grenze. Das Feld «målt» nimmt die Grenze dessen, was laut Text gemessen wird («mål kjølen selv» → kjøl). Sonst gilt die Reihenfolge. Eindeutig wird es mit `{"t": …, "felt": […], "grense": […]}` am Prüfpunkt.
 - **«Ved avvik» je Schicht:** `ved_avvik_ccp` (Zusatzzeile für Ofen, Grill, Füllen des Warmhalteschranks) erscheint nur auf Karten, bei denen ein Prüfpunkt oder «Les logg» auf `naar` passt.
 
+**Was ist heute schon kontrolliert?** Beim Wählen einer freien Runde zeigt jeder Bereich, wie viele Stellen an dem Tag schon gespeichert sind, wann zuletzt und von wem («2 av 6», «✓ Ferdig», «Pågår»). Kontrollierte Stellen sind grün mit Uhrzeit und nicht vorausgewählt (`src/lib/dagstatus.js`).
+
 **Fünf Ansichten zum Vergleichen (Testphase).** In einer laufenden Schicht steht oben «Test · velg visning». Alle fünf schreiben dieselben Antworten, man kann mitten in der Schicht wechseln; die Wahl merkt sich das Gerät.
 
 | Nr. | Ansicht | Idee | Code |
@@ -113,13 +116,14 @@ src/lib/pdf.js         PDF-Export (jsPDF), wird erst beim Export geladen
 src/data/store.js      Zustand + Aktionen + Offline-Warteschlange
 src/data/sky.js        Supabase-Client, Abbildung App ↔ Tabellen
 src/views/*.vue        Plan, Runde, Skift (Rundekort), Station, Avvik, Rapporter, Login
-supabase/migrations/   0001 Datenbankschema, Zugriffsregeln (RLS), Sperr-Trigger, Foto-Bucket · 0002 Kontrollskift
+supabase/migrations/   0001 Datenbankschema, Zugriffsregeln (RLS), Sperr-Trigger, Foto-Bucket · 0002 Kontrollskift · 0003 Runden löschen
 testdata/_lokal/       lokale Testkopien der BUK3-Dateien für «Hent BUK3-testdata», nicht im Repository
 ```
 
 ## Regeln, die die Datenbank selbst durchsetzt
 - Gesperrte Runden: Antworten, Stellen und Rundenkopf lassen sich nicht mehr ändern (Trigger) – nur noch das Schließen von Avvik mit Maßnahme.
-- Nur eingeloggte, eingeladene Nutzer lesen/schreiben (Row Level Security). Runden kann die App nicht löschen.
+- Nur eingeloggte, eingeladene Nutzer lesen/schreiben (Row Level Security). Echtes Löschen von Runden ist aus der App nicht möglich, nur das Markieren als gelöscht (siehe nächster Punkt).
+- **Runden löschen** (0003): «Slett runden» / «Slett skiftet» in der laufenden Runde und im Bericht setzt `runde.slettet` + `slettet_av`. Die Runde verschwindet mit ihren Avvik auf allen Geräten aus App und PDF, bleibt aber in der Datenbank. Der gemeinsame Zugang (`…@kmdr.de`) darf nur laufende Runden löschen, gesperrte nur ein Zugang mit eigener Adresse (Trigger). Zurückholen im SQL Editor: `update runde set slettet = null where id = '…';`
 - Fotos liegen im privaten Bucket `foto`, Anzeige nur über zeitlich begrenzte Links.
 
 ## Bewusst noch nicht drin (nach dem Test / mit IT)

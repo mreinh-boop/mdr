@@ -5,6 +5,7 @@ import { rundeNavn } from '../lib/katalog.js'
 import { fmtDate } from '../lib/tid.js'
 import { vurderTemp, problemer, statusFor } from '../lib/vurdering.js'
 import FotoBilde from '../components/FotoBilde.vue'
+import SlettRunde from '../components/SlettRunde.vue'
 
 const r = computed(() => S.runder.find((x) => x.id === app.route.r))
 const av = computed(() => S.avvik.filter((a) => a.runde === r.value?.id))
@@ -52,5 +53,6 @@ const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(B
       </template>
     </section>
     <span class="liten muted">PDF for hele stevnet lages under «Rapporter».</span>
+    <SlettRunde :r="r" />
   </template>
 </template>

@@ -44,6 +44,8 @@ h3.tittel { font-family: Archivo, system-ui, sans-serif; font-weight: 700; font-
 .chip { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--a-line); background: var(--a-surface); color: var(--a-muted); cursor: pointer; }
 .chip[aria-pressed='true'] { background: var(--a-brand); border-color: var(--a-brand); color: #fff; }
 .chip small { display: block; font-size: 11px; opacity: .85; }
+.chip.gjort[aria-pressed='false'] { background: var(--a-ok-bg); border-color: var(--a-ok); color: var(--a-ok); }
+.chip small.gjort-tid { font-weight: 700; opacity: 1; }
 
 .husk { border-left: 4px solid var(--a-warn); background: var(--a-warn-bg); border-radius: 0 10px 10px 0; padding: 10px 12px; font-size: 13px; }
 .husk ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }

@@ -9,6 +9,9 @@ export function tilEpost(inntasting) {
   return /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(t) ? `${t}@${BRUKERDOMENE}` : null
 }
 
+/** Gemeinsamer Zugang (nur Benutzername)? Er darf laufende Runden löschen, gesperrte nicht – wie in 0003_slett_runde.sql. */
+export const erFelles = (epost) => String(epost || '').toLowerCase().endsWith('@' + BRUKERDOMENE)
+
 /** Adresse aus Supabase → Anzeige in der App (ohne die ergänzte Domain). */
 export function visBruker(epost) {
   const e = String(epost || '')

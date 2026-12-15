@@ -34,12 +34,16 @@ export const pk = {
   stevne: ['id'], stevne_dag: ['id'], plan_sted: ['id'], runde: ['id'], runde_sted: ['id'], svar: ['runde_sted_id', 'idx'], avvik: ['id'],
 }
 
-/** Er databasen oppdatert for kontrollskift (migrasjon 0002)? true / false, eller null uten nett. */
-export async function dbHarSkift() {
-  const { error } = await sb.from('stevne').select('skift').limit(1)
+/** Har databasen kolonnen (er migrasjonen kjørt)? true / false, eller null uten nett. */
+async function dbHar(tabell, kolonne) {
+  const { error } = await sb.from(tabell).select(kolonne).limit(1)
   if (!error) return true
-  return /skift|column|schema/i.test(error.message || '') ? false : null
+  return /column|schema/i.test(error.message || '') || (error.message || '').includes(kolonne) ? false : null
 }
+/** Kontrollskift: migrasjon 0002. */
+export const dbHarSkift = () => dbHar('stevne', 'skift')
+/** Sletting av runder: migrasjon 0003. */
+export const dbHarSletting = () => dbHar('runde', 'slettet')
 
 /* ---------- hent alt (små datamengder i testfasen; side for side forbi 1000-grensen) ---------- */
 async function alle(tabell, order) {
@@ -60,6 +64,8 @@ export async function hentAlt() {
     alle('stevne', 'opprettet'), alle('stevne_dag', 'dato'), alle('plan_sted', 'sortering'),
     alle('runde', 'opprettet'), alle('runde_sted', 'sortering'), alle('svar'), alle('avvik', 'dato'),
   ])
+  // slettede runder er bare markert i databasen (0003): de og avvikene deres vises ikke
+  const slettet = new Set(runder.filter((r) => r.slettet).map((r) => r.id))
   const svarPer = new Map()
   svar.forEach((s) => {
     if (!svarPer.has(s.runde_sted_id)) svarPer.set(s.runde_sted_id, {})
@@ -80,14 +86,14 @@ export async function hentAlt() {
         })),
       })),
     })),
-    runder: runder.slice().reverse().map((r) => ({
+    runder: runder.filter((r) => !slettet.has(r.id)).reverse().map((r) => ({
       id: r.id, stevneId: r.stevne_id, event: r.event, tpl: r.tpl, dato: r.dato, kontrollor: r.kontrollor_navn,
       last: r.last, lastTid: r.last_tid, skift: r.skift || null,
       steder: rsteder.filter((x) => x.runde_id === r.id).map((x) => ({
         id: x.id, planStedId: x.plan_sted_id, def: x.def, ferdig: x.ferdig, tid: x.kontrollert_kl, svar: svarPer.get(x.id) || {},
       })),
     })),
-    avvik: avvik.map((a) => ({
+    avvik: avvik.filter((a) => !slettet.has(a.runde_id)).map((a) => ({
       id: a.id, runde: a.runde_id, rs: a.runde_sted_id, navn: a.sted_navn, i: a.idx, lvl: a.niva, tekst: a.tekst,
       verdi: a.verdi, krav: a.krav, notat: a.notat, dato: a.dato, tid: a.tid, av: a.av, status: a.status, tiltak: a.tiltak, lukket: a.lukket,
     })),

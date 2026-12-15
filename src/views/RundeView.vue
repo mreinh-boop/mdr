@@ -7,9 +7,11 @@ import { huskFor } from '../lib/plan.js'
 import { skiftForDag, skiftNokkel, skiftNaa } from '../lib/rundekort.js'
 import { today, fmtDate, sorterSteder, aapenNaa } from '../lib/tid.js'
 import { statusFor } from '../lib/vurdering.js'
+import { dagStatus } from '../lib/dagstatus.js'
 import { VISNINGER, visning } from '../lib/skiftvis.js'
 import HuskBoks from '../components/HuskBoks.vue'
 import SkiftInfo from '../components/SkiftInfo.vue'
+import SlettRunde from '../components/SlettRunde.vue'
 import SkiftSteg from './skift/SkiftSteg.vue'
 import SkiftTidslinje from './skift/SkiftTidslinje.vue'
 import SkiftKort from './skift/SkiftKort.vue'
@@ -43,13 +45,21 @@ watch(st, (s) => {
   if (!s.dager.some((d) => d.dato === dato.value)) dato.value = (s.dager.find((d) => d.dato === t) || s.dager.find((d) => d.dato > t) || s.dager[0])?.dato
 }, { immediate: true })
 const dag = computed(() => st.value?.dager.find((d) => d.dato === dato.value))
-const kandidater = computed(() => {
-  if (dag.value) return sorterSteder(dag.value.steder.filter((s) => s.gruppe === tpl.value && s.aktiv)).map((s) => ({ ...s, fraPlan: true }))
-  return MALER[tpl.value].stasjoner.map((s) => ({ id: s.id, gruppe: tpl.value, navn: s.navn, tider: '', vindu: '', notes: [], kort: [], mal: { tpl: tpl.value, id: s.id } }))
-})
+const rundeDato = computed(() => (dag.value ? dato.value : today()))
+function stederI(g) {
+  if (dag.value) return sorterSteder(dag.value.steder.filter((s) => s.gruppe === g && s.aktiv)).map((s) => ({ ...s, fraPlan: true }))
+  return MALER[g].stasjoner.map((s) => ({ id: s.id, gruppe: g, navn: s.navn, tider: '', vindu: '', notes: [], kort: [], mal: { tpl: g, id: s.id } }))
+}
+const kandidater = computed(() => stederI(tpl.value))
+// hva som allerede er kontrollert denne dagen, per område
+const status = computed(() => Object.fromEntries(GRUPPE_REKKEFOLGE.map((g) => [g, dagStatus(S.runder, { tpl: g, dato: rundeDato.value, stevne: st.value, steder: stederI(g) })])))
+const gjort = computed(() => status.value[tpl.value].gjort)
+const antallGjort = computed(() => GRUPPE_REKKEFOLGE.reduce((n, g) => n + status.value[g].gjort.size, 0))
 const valgt = ref(new Set())
-watch(kandidater, (k) => { valgt.value = new Set(k.map((s) => s.id)) }, { immediate: true })
-const antall = (g) => (dag.value ? dag.value.steder.filter((s) => s.gruppe === g && s.aktiv).length : MALER[g].stasjoner.length)
+// Forvalg: stedene som ikke er kontrollert ennå. Settes på nytt bare når dag, område, steder eller det som er kontrollert endrer seg – ikke ved hver synkronisering.
+watch(() => [rundeDato.value, tpl.value, ...kandidater.value.map((s) => s.id + (gjort.value.has(s.id) ? '+' : ''))].join('|'), () => {
+  valgt.value = new Set(kandidater.value.filter((s) => !gjort.value.has(s.id)).map((s) => s.id))
+}, { immediate: true })
 const husk = computed(() => (dag.value ? huskFor(dag.value) : []))
 const navn = ref(S.navn || app.bruker?.user_metadata?.navn || '')
 
@@ -57,7 +67,7 @@ function veksle(id) { const v = new Set(valgt.value); v.has(id) ? v.delete(id) :
 function alleIngen() { valgt.value = valgt.value.size ? new Set() : new Set(kandidater.value.map((s) => s.id)) }
 function start() {
   if (!navn.value.trim()) { melding('Skriv inn navnet ditt først'); return }
-  startRunde({ tpl: tpl.value, dato: dag.value ? dato.value : today(), stevne: st.value, steder: kandidater.value.filter((s) => valgt.value.has(s.id)), kontrollor: navn.value.trim() })
+  startRunde({ tpl: tpl.value, dato: rundeDato.value, stevne: st.value, steder: kandidater.value.filter((s) => valgt.value.has(s.id)), kontrollor: navn.value.trim() })
 }
 
 /* ---------- kontrollskift (rundekort) ---------- */
@@ -131,6 +141,7 @@ function apneSkift(s) {
     </div>
     <BccButton v-else :label="aktiv.skift ? 'Avslutt og lås skiftet' : 'Avslutt og lås runden'" severity="secondary" fluid @click="bekreftLas = true" />
     <span class="liten muted">Etter avslutning kan svarene ikke endres. Steder som ikke er kontrollert, står som «Ikke kontrollert» i rapporten.</span>
+    <SlettRunde :key="'slett' + aktiv.id" :r="aktiv" />
   </template>
 
   <!-- NY RUNDE -->
@@ -163,12 +174,18 @@ function apneSkift(s) {
     </section>
 
     <component :is="harSkift ? 'details' : 'div'" :class="harSkift ? 'kort' : 'flex flex-col gap-4'">
-      <summary v-if="harSkift" class="liten font-semibold">Annen kontroll (uten skift)</summary>
+      <summary v-if="harSkift" class="liten font-semibold">Annen kontroll (uten skift)<span v-if="antallGjort" style="color: var(--a-ok)"> · ✓ {{ antallGjort }} {{ antallGjort === 1 ? 'sted' : 'steder' }} kontrollert</span></summary>
       <div class="flex flex-col gap-4" :class="{ 'pt-3': harSkift }">
         <section class="grid gap-2" role="group" aria-label="Velg kontroll">
           <button v-for="g in GRUPPE_REKKEFOLGE" :key="g" class="kort text-left flex flex-col" :style="g === tpl ? 'border-color: var(--a-brand); box-shadow: inset 0 0 0 1px var(--a-brand)' : ''" :aria-pressed="g === tpl" @click="tpl = g">
-            <b style="font-family: Archivo, sans-serif">{{ MALER[g].navn }}</b>
-            <span class="liten muted">{{ antall(g) }} {{ st ? 'åpne steder denne dagen' : 'steder' }}</span>
+            <span class="flex items-center gap-2">
+              <b class="flex-1" style="font-family: Archivo, sans-serif">{{ MALER[g].navn }}</b>
+              <span v-if="status[g].paagaar.length" class="pille warn">Pågår · {{ status[g].paagaar.join(', ') }}</span>
+              <span v-if="status[g].ferdig" class="pille ok">✓ Ferdig</span>
+              <span v-else-if="status[g].gjort.size" class="pille todo">{{ status[g].gjort.size }} av {{ status[g].totalt }}</span>
+            </span>
+            <span class="liten muted">{{ status[g].totalt }} {{ st ? 'åpne steder denne dagen' : 'steder' }}</span>
+            <span v-if="status[g].siste" class="liten" style="color: var(--a-ok)">✓ {{ status[g].gjort.size }} kontrollert · sist kl. {{ status[g].siste.tid }} av {{ status[g].siste.av }}</span>
           </button>
         </section>
         <HuskBoks :husk="husk" />
@@ -177,11 +194,13 @@ function apneSkift(s) {
           <div class="flex items-center"><span class="overtekst flex-1">Ta med i runden ({{ valgt.size }} av {{ kandidater.length }})</span>
             <button v-if="kandidater.length" class="chip" @click="alleIngen">Alle / ingen</button></div>
           <div v-if="kandidater.length" class="chips">
-            <button v-for="s in kandidater" :key="s.id" class="chip" :aria-pressed="valgt.has(s.id)" @click="veksle(s.id)">
+            <button v-for="s in kandidater" :key="s.id" class="chip" :class="{ gjort: gjort.has(s.id) }" :aria-pressed="valgt.has(s.id)" @click="veksle(s.id)">
               {{ s.navn }}<small v-if="s.tider">{{ s.tider }}</small>
+              <small v-if="gjort.has(s.id)" class="gjort-tid">✓ kl. {{ gjort.get(s.id).tid }}{{ gjort.get(s.id).antall > 1 ? ` (${gjort.get(s.id).antall} ganger)` : '' }}<template v-if="gjort.get(s.id).status.c !== 'ok'"> · {{ gjort.get(s.id).status.t }}</template></small>
             </button>
           </div>
-          <div v-else class="kort liten muted">Ingen {{ MALER[tpl].navn.toLowerCase() }}-steder er åpne denne dagen. Endre under «Plan».</div>
+          <span v-if="gjort.size" class="liten muted">Steder med ✓ er kontrollert denne dagen og er ikke valgt. Trykk på et sted for å kontrollere det en gang til.</span>
+          <div v-if="!kandidater.length" class="kort liten muted">Ingen {{ MALER[tpl].navn.toLowerCase() }}-steder er åpne denne dagen. Endre under «Plan».</div>
         </section>
 
         <section class="kort flex flex-col gap-2">
