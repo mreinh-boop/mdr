@@ -5,13 +5,12 @@ import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
 import { skiftSteder, skiftHode } from '../lib/rundekort.js'
-import { erAnsvarlig } from '../lib/bruker.js'
 
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
 const AVVIST = 'ikmat-avvist-v1'
 
-export const S = reactive({ stevner: [], runder: [], avvik: [], valgtStevne: null, aktiv: null, navn: '' })
+export const S = reactive({ stevner: [], runder: [], arkiv: [], avvik: [], valgtStevne: null, aktiv: null, navn: '' })
 export const app = reactive({
   modus: sb ? 'sky' : 'lokal', bruker: null, klar: false, online: navigator.onLine,
   ko: [], avvist: [], synker: false, feil: [], sistSynk: null, route: { tab: 'runde' },
@@ -31,7 +30,7 @@ function lagreLokalt() {
     const ventendeFoto = new Set([...app.ko, ...app.avvist.map((a) => a.op)].filter((o) => o.kind === 'foto').map((o) => o.path))
     // bilder som allerede er lastet opp, lagres bare som sti (sparer plass)
     const kopi = JSON.parse(JSON.stringify(S))
-    if (app.modus === 'sky') kopi.runder.forEach((r) => r.steder.forEach((rs) => Object.values(rs.svar || {}).forEach((a) => {
+    if (app.modus === 'sky') [...kopi.runder, ...kopi.arkiv].forEach((r) => r.steder.forEach((rs) => Object.values(rs.svar || {}).forEach((a) => {
       if (a.fotoPath && !ventendeFoto.has(a.fotoPath)) a.photo = a.fotoPath
     })))
     localStorage.setItem(CACHE, JSON.stringify(kopi))
@@ -129,7 +128,7 @@ export async function oppdaterFraSky() {
   if (app.ko.length || app.avvist.length) return
   try {
     const d = await hentAlt()
-    S.stevner = d.stevner; S.runder = d.runder; S.avvik = d.avvik
+    S.stevner = d.stevner; S.runder = d.runder; S.arkiv = d.arkiv; S.avvik = d.avvik
     if (!S.stevner.some((s) => s.id === S.valgtStevne)) S.valgtStevne = S.stevner[0]?.id || null
     if (S.aktiv && !S.runder.some((r) => r.id === S.aktiv && !r.last)) S.aktiv = null
     app.sistSynk = nowTime()
@@ -179,7 +178,7 @@ export function importerStevne(ny) {
     slett('stevne', { id: gml.id })
     S.stevner.splice(S.stevner.indexOf(gml), 1, ny)
     lagreHeleStevnet(ny)
-    S.runder.filter((r) => r.stevneId === gml.id).forEach((r) => { r.stevneId = ny.id; upsertRundeHode(r) })
+    ;[...S.runder, ...S.arkiv].filter((r) => r.stevneId === gml.id).forEach((r) => { r.stevneId = ny.id; upsertRundeHode(r) })
   } else { S.stevner.push(ny); lagreHeleStevnet(ny) }
   S.valgtStevne = ny.id
 }
@@ -209,6 +208,8 @@ export function leggTilStevne(st) { S.stevner.push(st); lagreHeleStevnet(st); S.
 export function slettStevne(st) {
   S.stevner.splice(S.stevner.indexOf(st), 1)
   slett('stevne', { id: st.id })
+  // rundene står igjen uten stevne, som i databasen
+  ;[...S.runder, ...S.arkiv].filter((r) => r.stevneId === st.id).forEach((r) => { r.stevneId = null })
   S.valgtStevne = S.stevner[0]?.id || null
 }
 
@@ -226,7 +227,7 @@ function upsertRundeHode(r) { upsert('runde', rad.runde(r)) }
 
 export function startRunde({ tpl, dato, stevne, steder, kontrollor }) {
   const r = {
-    id: uid(), tpl, dato, event: stevne ? stevne.navn : 'Uten stevne', stevneId: stevne?.id || null, kontrollor, last: false, lastTid: null,
+    id: uid(), tpl, dato, event: stevne ? stevne.navn : 'Uten stevne', stevneId: stevne?.id || null, kontrollor, last: false, lastTid: null, opprettet: new Date().toISOString(),
     steder: steder.map((s) => ({
       id: uid(), planStedId: s.fraPlan ? s.id : null, ferdig: false, tid: null, svar: {},
       def: { navn: s.navn, items: sjekkpunkter(s), tider: s.tider || '', vindu: s.vindu || '', notes: s.notes || [] },
@@ -241,7 +242,7 @@ export function startRunde({ tpl, dato, stevne, steder, kontrollor }) {
 /** Kontrollskift fra rundekortet: stasjonene er ruten på kortet, i rekkefølge. */
 export function startSkift({ stevne, skift, kontrollor }) {
   const r = {
-    id: uid(), tpl: 'skift', dato: skift.dato, event: stevne.navn, stevneId: stevne.id, kontrollor, last: false, lastTid: null,
+    id: uid(), tpl: 'skift', dato: skift.dato, event: stevne.navn, stevneId: stevne.id, kontrollor, last: false, lastTid: null, opprettet: new Date().toISOString(),
     skift: skiftHode(skift, stevne.rundekort),
     steder: skiftSteder(skift, stevne.rundekort).map((def) => ({ id: uid(), planStedId: null, ferdig: false, tid: null, svar: {}, def })),
   }
@@ -287,19 +288,37 @@ export function fullforSted(r, rs) {
 
 export function lasRunde(r) {
   r.last = true; r.lastTid = nowTime(); S.aktiv = null
+  loggPaaEnheten(r, 'låst', r.kontrollor)
   upsertRundeHode(r)
   planleggSynk(100)
 }
 
-/** Låste runder er dokumentasjon: bare IK-mat-ansvarlig kan slette dem (databasen sjekker det samme). */
-export const kanSletteRunde = (r) => !r.last || app.modus !== 'sky' || erAnsvarlig(app.bruker)
+/** Historikken føres av databasen (0005). Dette er kopien på enheten: for lokal modus og til den er synkronisert. */
+function loggPaaEnheten(r, hendelse, navn, grunn = '') { r.logg = [...(r.logg || []), { tid: new Date().toISOString(), hendelse, navn, grunn }] }
 
-/** Runden og avvikene forsvinner fra appen på alle enheter. I databasen blir raden liggende, merket som slettet. */
-export function slettRunde(r) {
-  S.runder.splice(S.runder.findIndex((x) => x.id === r.id), 1)
+export const finnRunde = (id) => S.runder.find((x) => x.id === id) || S.arkiv.find((x) => x.id === id)
+
+/** Slette = flytte til arkivet, på alle enheter. Runden, svarene, bildene og avvikene blir liggende og kan hentes tilbake. */
+export function slettRunde(r, { navn, grunn }) {
+  const avvik = S.avvik.filter((a) => a.runde === r.id)
+  loggPaaEnheten(r, 'slettet', navn, grunn)
+  S.runder = S.runder.filter((x) => x.id !== r.id)
   S.avvik = S.avvik.filter((a) => a.runde !== r.id)
   if (S.aktiv === r.id) S.aktiv = null
-  upsert('runde', { ...rad.runde(r), slettet: new Date().toISOString() })
+  const slettet = new Date().toISOString()
+  S.arkiv.unshift({ ...r, slettet: { tid: slettet, navn, grunn }, avvik })
+  upsert('runde', { ...rad.runde(r), slettet, slettet_navn: navn, slettet_grunn: grunn })
+}
+
+/** Fra arkivet og tilbake til rapportene. */
+export function hentTilbake(r, navn) {
+  const { slettet, avvik, ...runde } = r
+  loggPaaEnheten(runde, 'hentet tilbake', navn)
+  S.arkiv = S.arkiv.filter((x) => x.id !== r.id)
+  S.runder.unshift(runde)
+  S.avvik.push(...(avvik || []))
+  // databasen fører navnet i historikken og tømmer feltet etterpå
+  upsert('runde', { ...rad.runde(runde), slettet: null, slettet_navn: navn, slettet_grunn: null })
 }
 
 /* ---------- AVVIK ---------- */

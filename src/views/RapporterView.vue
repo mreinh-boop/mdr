@@ -57,4 +57,13 @@ async function pdf(g) {
     </div>
   </section>
   <div v-if="!grupper.length" class="kort muted">Ingen runder ennå. Start en runde under «Runde».</div>
+  <div class="liste">
+    <button class="rad" @click="go({ tab: 'rapporter', view: 'arkiv', back: { tab: 'rapporter' }, tittel: 'Arkiv' })">
+      <span class="flex-1 min-w-0">
+        <b class="block font-semibold">Arkiv</b>
+        <span class="liten muted">Slettede runder: hvem, når og hvorfor</span>
+      </span>
+      <span class="pille todo">{{ S.arkiv.length }}</span>
+    </button>
+  </div>
 </template>

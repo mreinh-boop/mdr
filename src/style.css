@@ -71,6 +71,7 @@ h3.tittel { font-family: Archivo, system-ui, sans-serif; font-weight: 700; font-
 .fremdrift { height: 6px; border-radius: 3px; background: var(--a-line); overflow: hidden; }
 .fremdrift i { display: block; height: 100%; background: var(--a-brand); }
 .bekreft { border: 1px solid var(--a-crit); background: var(--a-crit-bg); border-radius: 10px; padding: 12px; }
+.arkivert { border: 1px solid var(--a-line); border-left: 4px solid var(--a-muted); background: var(--a-surface); border-radius: 10px; padding: 12px 14px; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
 .kv > :nth-child(even) { text-align: right; }
 .tg { font-family: ui-monospace, monospace; font-size: 12.5px; white-space: pre-wrap; background: var(--a-surface); border: 1px dashed var(--a-crit); border-radius: 8px; padding: 10px; margin: 0; }

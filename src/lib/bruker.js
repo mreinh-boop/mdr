@@ -9,8 +9,6 @@ export function tilEpost(inntasting) {
   return /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(t) ? `${t}@${BRUKERDOMENE}` : null
 }
 
-/** In Supabase als IK-mat-ansvarlig markiert (app_metadata)? Nur dann lassen sich gesperrte Runden löschen – wie in 0004_ansvarlig.sql. */
-export const erAnsvarlig = (bruker) => bruker?.app_metadata?.ansvarlig === true
 
 /** Adresse aus Supabase → Anzeige in der App (ohne die ergänzte Domain). */
 export function visBruker(epost) {

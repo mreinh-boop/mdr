@@ -13,6 +13,7 @@ import SkiftView from './views/SkiftView.vue'
 import AvvikView from './views/AvvikView.vue'
 import RapporterView from './views/RapporterView.vue'
 import RapportView from './views/RapportView.vue'
+import ArkivView from './views/ArkivView.vue'
 
 const apneAvvik = computed(() => S.avvik.filter((a) => a.status === 'åpen').length)
 const faner = computed(() => [
@@ -22,7 +23,7 @@ const faner = computed(() => [
   { key: 'rapporter', title: 'Rapporter', icon: DescriptionIcon },
 ])
 const visning = computed(() => ({
-  plan: PlanView, runde: RundeView, stasjon: StasjonView, skift: SkiftView, avvik: AvvikView, rapporter: RapporterView, rapport: RapportView,
+  plan: PlanView, runde: RundeView, stasjon: StasjonView, skift: SkiftView, avvik: AvvikView, rapporter: RapporterView, rapport: RapportView, arkiv: ArkivView,
 }[app.route.view || app.route.tab]))
 const tittel = computed(() => app.route.tittel || { plan: 'Plan', runde: 'Runde', avvik: 'Avvik', rapporter: 'Rapporter' }[app.route.tab] || 'IK-mat Kontroll')
 const trengerLogin = computed(() => app.modus === 'sky' && !app.bruker)

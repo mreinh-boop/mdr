@@ -8,6 +8,8 @@ export const isoLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e
 export const today = () => isoLocal(new Date())
 export const nowTime = () => new Date().toTimeString().slice(0, 5)
 export const fmtDate = (d) => (d ? d.split('-').reverse().join('.') : '')
+/** Tidspunkt fra databasen → «16.12.2026 kl. 10:05» (lokal tid). */
+export const fmtTid = (ts) => { if (!ts) return ''; const d = new Date(ts); return `${fmtDate(isoLocal(d))} kl. ${d.toTimeString().slice(0, 5)}` }
 const UKEDAG = ['Søndag', 'Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag']
 export const ukedag = (iso) => UKEDAG[new Date(iso + 'T12:00').getDay()]
 export const leggTilDager = (iso, n) => isoLocal(new Date(new Date(iso + 'T12:00').getTime() + n * 864e5))

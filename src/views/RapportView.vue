@@ -1,20 +1,24 @@
 <script setup>
 import { computed } from 'vue'
-import { S, app } from '../data/store.js'
+import { S, app, finnRunde } from '../data/store.js'
 import { rundeNavn } from '../lib/katalog.js'
 import { fmtDate } from '../lib/tid.js'
 import { vurderTemp, problemer, statusFor } from '../lib/vurdering.js'
 import FotoBilde from '../components/FotoBilde.vue'
 import SlettRunde from '../components/SlettRunde.vue'
+import HentTilbake from '../components/HentTilbake.vue'
+import Historikk from '../components/Historikk.vue'
 
-const r = computed(() => S.runder.find((x) => x.id === app.route.r))
-const av = computed(() => S.avvik.filter((a) => a.runde === r.value?.id))
+/* Rapporten for en runde, også når den ligger i arkivet (r.slettet). */
+const r = computed(() => finnRunde(app.route.r))
+const av = computed(() => r.value?.avvik || S.avvik.filter((a) => a.runde === r.value?.id))
 const temps = (rs) => rs.def.items.map((it, i) => [it, i]).filter(([it]) => it.t === 'temp')
 const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(Boolean)
 </script>
 
 <template>
   <template v-if="r">
+    <HentTilbake v-if="r.slettet" :r="r" />
     <section class="kort flex flex-col gap-2">
       <span class="overtekst">{{ rundeNavn(r) }}</span>
       <h2 class="tittel">{{ r.event }}</h2>
@@ -52,7 +56,10 @@ const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(B
         <div v-if="bilder(rs).length" class="foto flex gap-2 flex-wrap"><FotoBilde v-for="b in bilder(rs)" :key="b.slice(0, 80)" :kilde="b" /></div>
       </template>
     </section>
-    <span class="liten muted">PDF for hele stevnet lages under «Rapporter».</span>
-    <SlettRunde :r="r" />
+    <Historikk :r="r" />
+    <template v-if="!r.slettet">
+      <span class="liten muted">PDF for hele stevnet lages under «Rapporter».</span>
+      <SlettRunde :r="r" />
+    </template>
   </template>
 </template>

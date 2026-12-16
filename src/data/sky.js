@@ -42,8 +42,14 @@ async function dbHar(tabell, kolonne) {
 }
 /** Kontrollskift: migrasjon 0002. */
 export const dbHarSkift = () => dbHar('stevne', 'skift')
-/** Sletting av runder: migrasjon 0003. */
-export const dbHarSletting = () => dbHar('runde', 'slettet')
+/** Sletting av runder med arkiv og historikk: migrasjon 0005 (bygger på 0003). */
+export const dbHarArkiv = () => dbHar('runde', 'slettet_grunn')
+
+/** Historikken for en runde (låst, slettet, hentet tilbake), eldste først. null uten nett eller uten migrasjon 0005. */
+export async function hentLogg(rundeId) {
+  const { data, error } = await sb.from('runde_logg').select('*').eq('runde_id', rundeId).order('id')
+  return error ? null : data
+}
 
 /* ---------- hent alt (små datamengder i testfasen; side for side forbi 1000-grensen) ---------- */
 async function alle(tabell, order) {
@@ -64,7 +70,7 @@ export async function hentAlt() {
     alle('stevne', 'opprettet'), alle('stevne_dag', 'dato'), alle('plan_sted', 'sortering'),
     alle('runde', 'opprettet'), alle('runde_sted', 'sortering'), alle('svar'), alle('avvik', 'dato'),
   ])
-  // slettede runder er bare markert i databasen (0003): de og avvikene deres vises ikke
+  // slettede runder er bare markert i databasen: de ligger i arkivet, med avvikene sine
   const slettet = new Set(runder.filter((r) => r.slettet).map((r) => r.id))
   const svarPer = new Map()
   svar.forEach((s) => {
@@ -75,6 +81,17 @@ export async function hentAlt() {
     if (s.foto) { a.photo = s.foto; a.fotoPath = s.foto }
     svarPer.get(s.runde_sted_id)[s.idx] = a
   })
+  const tilRunde = (r) => ({
+    id: r.id, stevneId: r.stevne_id, event: r.event, tpl: r.tpl, dato: r.dato, kontrollor: r.kontrollor_navn,
+    last: r.last, lastTid: r.last_tid, skift: r.skift || null, opprettet: r.opprettet,
+    steder: rsteder.filter((x) => x.runde_id === r.id).map((x) => ({
+      id: x.id, planStedId: x.plan_sted_id, def: x.def, ferdig: x.ferdig, tid: x.kontrollert_kl, svar: svarPer.get(x.id) || {},
+    })),
+  })
+  const alleAvvik = avvik.map((a) => ({
+    id: a.id, runde: a.runde_id, rs: a.runde_sted_id, navn: a.sted_navn, i: a.idx, lvl: a.niva, tekst: a.tekst,
+    verdi: a.verdi, krav: a.krav, notat: a.notat, dato: a.dato, tid: a.tid, av: a.av, status: a.status, tiltak: a.tiltak, lukket: a.lukket,
+  }))
   return {
     stevner: stevner.map((st) => ({
       id: st.id, nr: st.nr, navn: st.navn, kilde: st.kilde, qa: st.qa || [], skift: st.skift || [], rundekort: st.rundekort || {},
@@ -86,17 +103,11 @@ export async function hentAlt() {
         })),
       })),
     })),
-    runder: runder.filter((r) => !slettet.has(r.id)).reverse().map((r) => ({
-      id: r.id, stevneId: r.stevne_id, event: r.event, tpl: r.tpl, dato: r.dato, kontrollor: r.kontrollor_navn,
-      last: r.last, lastTid: r.last_tid, skift: r.skift || null,
-      steder: rsteder.filter((x) => x.runde_id === r.id).map((x) => ({
-        id: x.id, planStedId: x.plan_sted_id, def: x.def, ferdig: x.ferdig, tid: x.kontrollert_kl, svar: svarPer.get(x.id) || {},
-      })),
+    runder: runder.filter((r) => !slettet.has(r.id)).reverse().map(tilRunde),
+    arkiv: runder.filter((r) => slettet.has(r.id)).sort((a, b) => b.slettet.localeCompare(a.slettet)).map((r) => ({
+      ...tilRunde(r), slettet: { tid: r.slettet, navn: r.slettet_navn || '', grunn: r.slettet_grunn || '' }, avvik: alleAvvik.filter((a) => a.runde === r.id),
     })),
-    avvik: avvik.filter((a) => !slettet.has(a.runde_id)).map((a) => ({
-      id: a.id, runde: a.runde_id, rs: a.runde_sted_id, navn: a.sted_navn, i: a.idx, lvl: a.niva, tekst: a.tekst,
-      verdi: a.verdi, krav: a.krav, notat: a.notat, dato: a.dato, tid: a.tid, av: a.av, status: a.status, tiltak: a.tiltak, lukket: a.lukket,
-    })),
+    avvik: alleAvvik.filter((a) => !slettet.has(a.runde)),
   }
 }
 
