@@ -5,7 +5,7 @@ import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
 import { skiftSteder, skiftHode } from '../lib/rundekort.js'
-import { erFelles } from '../lib/bruker.js'
+import { erAnsvarlig } from '../lib/bruker.js'
 
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
@@ -291,8 +291,8 @@ export function lasRunde(r) {
   planleggSynk(100)
 }
 
-/** Låste runder er dokumentasjon: den felles innloggingen kan bare slette runder som pågår (databasen sjekker det samme). */
-export const kanSletteRunde = (r) => !r.last || app.modus !== 'sky' || !erFelles(app.bruker?.email)
+/** Låste runder er dokumentasjon: bare IK-mat-ansvarlig kan slette dem (databasen sjekker det samme). */
+export const kanSletteRunde = (r) => !r.last || app.modus !== 'sky' || erAnsvarlig(app.bruker)
 
 /** Runden og avvikene forsvinner fra appen på alle enheter. I databasen blir raden liggende, merket som slettet. */
 export function slettRunde(r) {

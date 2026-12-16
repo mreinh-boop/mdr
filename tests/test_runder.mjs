@@ -56,7 +56,7 @@ async function apparat(email) {
 let feil = 0
 const sjekk = (navn, ok, detalj = '') => { if (!ok) feil++; console.log(`${ok ? 'ok  ' : 'FEIL'}  ${navn}${ok || !detalj ? '' : '  → ' + detalj}`) }
 const sted = (navn) => ({ id: crypto.randomUUID(), gruppe: 'kiosk', navn, tider: '', vindu: '', notes: [], kort: [], mal: { tpl: 'kiosk', id: 'kiosk' }, fraPlan: false })
-const FELLES = 'felles@kmdr.de'; const EGEN = 'fornavn@example.no'
+const FELLES = 'felles@kmdr.de'
 
 /* ---------- 1 · laufende Runde löschen, zweites Gerät arbeitet noch daran ---------- */
 console.log('\n1 · laufende Runde löschen, ein anderes Gerät hat noch Antworten dazu')
@@ -87,10 +87,10 @@ sjekk('Markierung bleibt bestehen', !!db.runde.get(r1.id).slettet)
 console.log('\n2 · gesperrte Runde')
 const r2b = b.st.S.runder[0]
 b.st.lasRunde(r2b); await b.send()
-b.st.app.bruker = { id: 'x', email: FELLES }
+b.st.app.bruker = { id: 'x', email: FELLES, app_metadata: { provider: 'email' } }
 sjekk('gemeinsamer Zugang darf sie nicht löschen', !b.st.kanSletteRunde(r2b))
-b.st.app.bruker = { id: 'x', email: EGEN }
-sjekk('eigener Zugang darf sie löschen', b.st.kanSletteRunde(r2b))
+b.st.app.bruker = { id: 'x', email: 'fornavn@kmdr.de', app_metadata: { provider: 'email', ansvarlig: true } }
+sjekk('IK-mat-ansvarlig darf sie löschen (Adresse spielt keine Rolle)', b.st.kanSletteRunde(r2b))
 sjekk('Datenbank mit 0003 wird erkannt', (await b.sky.dbHarSletting()) === true)
 harSlettet = false
 sjekk('Datenbank ohne 0003 wird erkannt', (await b.sky.dbHarSletting()) === false)
