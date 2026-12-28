@@ -1,7 +1,7 @@
 /* PDF-eksport av et helt stevne (dokumentasjon for Mattilsynet). */
 import { jsPDF } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
-import { rundeNavn } from './katalog.js'
+import { rundeNavn, erEnkel } from './katalog.js'
 import { fmtDate, today, nowTime, ukedag } from './tid.js'
 import { vurderTemp, statusFor } from './vurdering.js'
 import { alleBilder } from './bilde.js'
@@ -83,9 +83,12 @@ export async function lagStevnePdf(gruppe, alleAvvik, hentBilde) {
   })
   else { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('Ingen avvik registrert i dette stevnet.', M, y + 8) }
 
-  // én side (eller flere) per runde
+  // én side (eller flere) per runde; kontroller av ett sted samme dag fortsetter på samme side så lenge det er plass
+  let forrige = null
   for (const r of runder) {
-    doc.addPage(); y = 20
+    if (erEnkel(r) && forrige && erEnkel(forrige) && forrige.dato === r.dato && y < 200) y += 4
+    else { doc.addPage(); y = 20 }
+    forrige = r
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...G); doc.text(P(`${rundeNavn(r)} · ${ukedag(r.dato)} ${fmtDate(r.dato)}`), M, y)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUT)
     doc.text(P(`Kontrollør: ${r.kontrollor}   ·   ${r.last ? 'Låst' + (r.lastTid ? ' kl. ' + r.lastTid : '') : 'Runden er ikke avsluttet'}`), M, y + 5); doc.setTextColor(0)

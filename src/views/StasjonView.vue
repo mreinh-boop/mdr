@@ -1,14 +1,18 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { BccButton, BccMessage } from '@bcc-code/component-library-vue'
-import { S, app, go, melding, settSvar, settFoto, fullforSted } from '../data/store.js'
+import { S, app, go, melding, settSvar, settFoto, fullforSted, lasRunde } from '../data/store.js'
+import { erEnkel } from '../lib/katalog.js'
 import { mangler, ubesvart } from '../lib/vurdering.js'
 import Sporsmaal from '../components/Sporsmaal.vue'
 import SkiftInfo from '../components/SkiftInfo.vue'
+import SlettRunde from '../components/SlettRunde.vue'
 
 const r = computed(() => S.runder.find((x) => x.id === app.route.r))
 const rs = computed(() => r.value?.steder.find((x) => x.id === app.route.rs))
 const ro = computed(() => r.value?.last)
+// én kontroll fra «Dagens steder»: «Ferdig» lagrer og låser, og stedet er kontrollert for dagen
+const enkel = computed(() => erEnkel(r.value))
 const mangel = ref([])
 const tomme = ref(0)
 // «På hver stasjon» står åpent på første stasjon i skiftet, deretter lukket
@@ -27,7 +31,10 @@ function lagre(likevel = false) {
   if (t && !likevel) { tomme.value = t; return }
   tomme.value = 0
   const p = fullforSted(r.value, rs.value)
-  melding(p.length ? `Lagret · ${p.length} avvik registrert` : 'Lagret · alt OK')
+  if (enkel.value) {
+    lasRunde(r.value)
+    melding(`${rs.value.def.navn} ferdig · ${p.length ? p.length + ' avvik registrert' : 'alt OK'}`)
+  } else melding(p.length ? `Lagret · ${p.length} avvik registrert` : 'Lagret · alt OK')
   go({ tab: 'runde' })
 }
 </script>
@@ -54,8 +61,10 @@ function lagre(likevel = false) {
         <span><b>{{ tomme }} {{ tomme === 1 ? 'punkt er' : 'punkter er' }} ikke fylt ut.</b> Lagre likevel?</span>
         <div class="flex gap-2"><BccButton label="Lagre likevel" size="small" @click="lagre(true)" /><BccButton label="Fyll ut" size="small" severity="secondary" @click="tomme = 0" /></div>
       </div>
-      <BccButton v-else :label="`Lagre ${rs.def.navn}`" fluid @click="lagre()" />
-      <span v-if="rs.ferdig" class="liten muted">Stedet er allerede lagret kl. {{ rs.tid }}. Endringer oppdaterer avvikene til runden låses.</span>
+      <BccButton v-else :label="enkel ? `Ferdig – ${rs.def.navn}` : `Lagre ${rs.def.navn}`" fluid @click="lagre()" />
+      <span v-if="enkel" class="liten muted">Etter «Ferdig» er stedet kontrollert for i dag, og svarene kan ikke endres. Du kan gå tilbake og fortsette senere.</span>
+      <SlettRunde v-if="enkel" :key="'slett' + r.id" :r="r" />
+      <span v-else-if="rs.ferdig" class="liten muted">Stedet er allerede lagret kl. {{ rs.tid }}. Endringer oppdaterer avvikene til runden låses.</span>
     </template>
   </template>
   <div v-else class="kort muted">Fant ikke stedet.</div>

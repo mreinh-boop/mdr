@@ -10,7 +10,7 @@ export function dagStatus(runder, { tpl, dato, stevne, steder }) {
   const rr = runder.filter((r) => r.tpl === tpl && r.dato === dato && (!stevne || r.stevneId === stevne.id || r.event === stevne.navn))
   const gjort = new Map()
   steder.forEach((s) => {
-    const treff = rr.flatMap((r) => r.steder.filter((rs) => rs.ferdig && (rs.planStedId === s.id || rs.def.navn === s.navn)).map((rs) => ({ tid: rs.tid || '', av: r.kontrollor, status: statusFor(rs) })))
+    const treff = rr.flatMap((r) => r.steder.filter((rs) => rs.ferdig && (rs.planStedId === s.id || rs.def.navn === s.navn)).map((rs) => ({ tid: rs.tid || '', av: r.kontrollor, status: statusFor(rs), runde: r.id, last: !!r.last })))
       .sort((a, b) => a.tid.localeCompare(b.tid))
     if (treff.length) gjort.set(s.id, { ...treff[treff.length - 1], antall: treff.length })
   })

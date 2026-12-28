@@ -51,10 +51,14 @@ export const MALER = {
 
 export const stasjon = (tpl, id) => MALER[tpl]?.stasjoner.find((s) => s.id === id)
 
-/** Visningsnavn for en runde: malnavn, eller kontrollskiftet med klokkeslett. */
+/** Kontroll av ett sted (fra «Dagens steder»): en runde med nøyaktig ett sted, ikke et kontrollskift. */
+export const erEnkel = (r) => !!r && r.tpl !== 'skift' && r.steder?.length === 1
+
+/** Visningsnavn for en runde: stedet (én kontroll), malnavn, eller kontrollskiftet med klokkeslett. */
 export const rundeNavn = (r) => (r.tpl === 'skift'
   ? `Kontrollskift ${r.skift?.fra || ''}–${r.skift?.til || ''}${r.skift?.merke ? ' · ' + r.skift.merke : ''}`
-  : MALER[r.tpl]?.navn || r.tpl)
+  : erEnkel(r) ? `${r.steder[0].def.navn} · ${MALER[r.tpl]?.navn || r.tpl}`
+    : MALER[r.tpl]?.navn || r.tpl)
 
 export const GENERELL = {
   kiosk: [LISTE, HYG, REN, ALL, KJ('Kjøl'), FR('Frys'), FOTO, KRIT],

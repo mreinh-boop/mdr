@@ -1,4 +1,5 @@
-// Test: Runden löschen, Archiv und Zurückholen (mehrere Geräte), Rechte Kontrollør / IK-mat-ansvarlig und «was ist heute schon kontrolliert» (src/lib/dagstatus.js).
+// Test: Runden löschen, Archiv und Zurückholen (mehrere Geräte), Rechte Kontrollør / IK-mat-ansvarlig, «was ist heute schon kontrolliert» (src/lib/dagstatus.js)
+// und die Liste «Dagens steder»: eine Stelle nach der anderen, jede einmal am Tag (src/lib/dagsliste.js).
 // Aufruf im App-Ordner: node tests/test_runder.mjs   (braucht kein Supabase und kein Netz)
 import http from 'node:http'
 import path from 'node:path'
@@ -198,6 +199,57 @@ sjekk('anderer Bereich zählt nicht', status([runde([rs('A', '10:05')], { tpl: '
 sjekk('anderes Stevne zählt nicht', status([runde([rs('A', '10:05')], { stevneId: 's2', event: 'Anderes' })]).gjort.size === 0)
 sjekk('nach neuem Planimport (neue Ids) zählt der Name', status([runde([rs('A', '10:05', {}, 'alt')], { stevneId: null })]).gjort.size === 1)
 sjekk('Bereich ohne Stellen ist nicht «fertig»', !status([], { steder: [] }).ferdig)
+
+/* ---------- 4 · Dagens steder: Vorschlag und eine Stelle nach der anderen ---------- */
+console.log('\n4 · Dagens steder: Vorschlag «nå», eine Stelle prüfen, «Ferdig»')
+const { kontrollNaa, dagsliste } = await vs.ssrLoadModule('/src/lib/dagsliste.js')
+const { erEnkel, rundeNavn, MALER } = await vs.ssrLoadModule('/src/lib/katalog.js')
+const kl = (hm) => new Date(`2026-12-28T${hm}:00`)
+const kiosk = { gruppe: 'kiosk', tider: '10:00–23:00', vindu: '' }
+sjekk('Kiosk: 30 min nach Öffnung vorgeschlagen, vorher «senere fra 10:30», nach Schluss stengt',
+  kontrollNaa(kiosk, '2026-12-28', kl('12:00')).n === 'naa' && kontrollNaa(kiosk, '2026-12-28', kl('10:10')).fra === '10:30' && kontrollNaa(kiosk, '2026-12-28', kl('23:30')).n === 'stengt')
+const kveld = { gruppe: 'kiosk', tider: '16:00–23:30', vindu: '21:00-23:00' }
+sjekk('Kontrollfenster: vorher «fra 21:00», nach dem Fenster aber noch offen weiter «nå», danach stengt',
+  kontrollNaa(kveld, '2026-12-28', kl('12:00')).fra === '21:00' && kontrollNaa(kveld, '2026-12-28', kl('21:30')).n === 'naa' && kontrollNaa(kveld, '2026-12-28', kl('23:10')).n === 'naa' && kontrollNaa(kveld, '2026-12-28', kl('23:45')).n === 'stengt')
+sjekk('Utlevering ohne 30-min-Aufschlag, Stelle ohne Zeiten immer «nå», anderer Tag ohne Vorschlag',
+  kontrollNaa({ gruppe: 'utlevering', tider: '07:30–09:30' }, '2026-12-28', kl('07:40')).n === 'naa' && kontrollNaa({ gruppe: 'kjokken', tider: '' }, '2026-12-28', kl('03:00')).n === 'naa' && kontrollNaa(kiosk, '2026-12-29', kl('12:00')).n === null)
+
+const ps = (id, navn, mer = {}) => ({ id, navn, gruppe: 'kiosk', tider: '10:00–23:00', vindu: '', notes: [], kort: [], aktiv: true, ...mer })
+const stL = { id: 'sL', navn: 'Liste', dager: [{ dato: '2026-12-28', steder: [ps('a', 'A'), ps('b', 'B', { tider: '16:00–23:30', vindu: '21:00-23:00' }), ps('c', 'C', { aktiv: false }), ps('d', 'D', { gruppe: 'utlevering', tider: '07:30–09:30' })] }] }
+const enkel = (s, mer = {}) => ({ id: 'r-' + s.id, tpl: s.gruppe, dato: '2026-12-28', stevneId: 'sL', event: 'Liste', kontrollor: 'Ola', last: true, steder: [rs(s.navn, '11:00', { 0: { v: 'nei' } }, s.id)], ...mer })
+const lr = [enkel(stL.dager[0].steder[0]), enkel(stL.dager[0].steder[3], { last: false, steder: [rs('D', null, {}, 'd')] })]
+let l = dagsliste({ runder: lr, stevne: stL, dato: '2026-12-28', naa: kl('12:00') })
+sjekk('nur offene Stellen («Stengt» im Plan fehlt)', l.totalt === 3 && !l.rader.some((x) => x.sted.id === 'c'))
+sjekk('A fertig: Uhrzeit, Name, Avvik', l.ferdig.length === 1 && l.ferdig[0].sted.id === 'a' && l.ferdig[0].gjort.tid === '11:00' && l.ferdig[0].gjort.av === 'Ola' && l.ferdig[0].gjort.status.c === 'warn' && l.ferdig[0].gjort.last)
+sjekk('B später ab 21:00, D läuft (Fenster vorbei), nichts «nå»', l.senere.map((x) => x.sted.id).join() === 'b' && l.senere[0].fra === '21:00' && l.stengt.map((x) => x.sted.id).join() === 'd' && l.stengt[0].paagaar?.id === 'r-d' && !l.naa.length)
+sjekk('laufende Prüfung steht in der Liste, nicht doppelt unter «Påbegynt»', l.brukt.has('r-d') && l.brukt.size === 1)
+sjekk('Runde mit mehreren Stellen und Kontrollskift sind keine Einzelprüfung', erEnkel(lr[0]) && !erEnkel({ tpl: 'kiosk', steder: [{}, {}] }) && !erEnkel({ tpl: 'skift', steder: [{}] }))
+l = dagsliste({ runder: lr, stevne: stL, dato: '2026-12-28', naa: kl('21:15') })
+sjekk('um 21:15 wird B vorgeschlagen', l.naa.map((x) => x.sted.id).join() === 'b' && l.iDag)
+l = dagsliste({ runder: lr, stevne: stL, dato: '2026-12-28', naa: new Date('2026-12-30T12:00:00') })
+sjekk('anderer Tag gewählt: kein Vorschlag, nur «nicht kontrolliert» und «fertig»', !l.iDag && l.igjen.length === 2 && l.ferdig.length === 1)
+
+// echter Ablauf am Gerät des gemeinsamen Zugangs: antippen, prüfen, «Ferdig» (= speichern und sperren)
+const g = await apparat(FELLES)
+const gSt = g.st.S.stevner.find((x) => x.id === stP.id)
+const naaG = new Date('2026-12-28T12:00:00')
+let gl = dagsliste({ runder: g.st.S.runder, stevne: gSt, dato: '2026-12-28', naa: naaG })
+const p1 = gl.rader.find((x) => x.sted.navn === 'P1')
+sjekk('P1 steht noch nicht unter «fertig»', !!p1 && !p1.gjort)
+const re = g.st.startRunde({ tpl: p1.sted.gruppe, dato: '2026-12-28', stevne: gSt, steder: [p1.sted], kontrollor: 'Kari' })
+sjekk('antippen legt eine Prüfung mit genau dieser Stelle an', erEnkel(re) && re.steder[0].planStedId === p1.sted.id && rundeNavn(re) === `P1 · ${MALER.kiosk.navn}`)
+gl = dagsliste({ runder: g.st.S.runder, stevne: gSt, dato: '2026-12-28', naa: naaG })
+sjekk('während der Prüfung: «Pågår · Kari»', gl.rader.find((x) => x.sted.navn === 'P1').paagaar?.id === re.id && gl.brukt.has(re.id))
+g.st.settSvar(re, re.steder[0], 0, { v: 'ja' })
+g.st.fullforSted(re, re.steder[0]); g.st.lasRunde(re)
+await g.send()
+gl = dagsliste({ runder: g.st.S.runder, stevne: gSt, dato: '2026-12-28', naa: naaG })
+const p1f = gl.ferdig.find((x) => x.sted.navn === 'P1')
+sjekk('«Ferdig»: P1 unter «fertig» mit Kari, gesperrt, in der Datenbank, nichts abgelehnt', !!p1f && p1f.gjort.av === 'Kari' && p1f.gjort.runde === re.id && p1f.gjort.last && !p1f.paagaar && db.runde.get(re.id)?.last === true && !g.st.app.avvist.length && !g.st.app.ko.length)
+await e.hent()
+const el = dagsliste({ runder: e.st.S.runder, stevne: e.st.S.stevner.find((x) => x.id === stP.id), dato: '2026-12-28', naa: naaG })
+sjekk('anderes Gerät sieht P1 als fertig', el.ferdig.some((x) => x.sted.navn === 'P1' && x.gjort.av === 'Kari'))
+sjekk('gesperrte Einzelprüfung darf der gemeinsame Zugang nicht löschen', !g.st.kanSletteRunde(re))
 
 console.log(`\n${feil ? feil + ' FEHLER' : 'alle Prüfungen bestanden'}`)
 await vs.close(); server.close()

@@ -6,9 +6,9 @@ Stack nach BCC-Vorgabe: **Vue 3 + Tailwind + BCC Component Library** (`@bcc-code
 | Reiter | Inhalt |
 |---|---|
 | Plan | Stevne importieren (`_plan_model.json` aus dem IK-MAT-Generator) oder anlegen; pro Tag Stellen auf/zu, Öffnungszeit, Kontrollfenster, HUSK-Hinweise |
-| Runde | **Kontrollskift** (Rundekort): Schicht wählen → Start, Route mit Uhrzeiten, Prüfpunkte mit Grenzwert, HUSK, «Ved avvik» → je Station abhaken und messen. Oder freie Runde: Tag + Bereich wählen → offene Stellen in Kontrollreihenfolge → Checkliste mit Grenzwertprüfung, Pflicht-Notiz/-Foto, Sperren |
+| Runde | **Dagens steder** (Standard): alle offenen Stellen des Tages, gegliedert in «Nå – foreslått», «Senere i dag», «Stengt nå» und «Ferdig i dag». Stelle antippen → Checkliste mit Grenzwertprüfung, Pflicht-Notiz/-Foto → «Ferdig» speichert und sperrt; jede Stelle einmal am Tag. Darunter eingeklappt als Ausweg: **Kontrollskift** (Rundekort) und Runde mit mehreren Stellen |
 | Avvik | offene/geschlossene Abweichungen, Telegram-Text kopieren, Maßnahme + Schließen |
-| Rapporter | Runden je Stevne, PDF-Export des ganzen Stevne (Nachweis Mattilsynet) |
+| Rapporter | Kontrollen je Stevne, nach Tag gruppiert (neuester Tag offen), PDF-Export des ganzen Stevne (Nachweis Mattilsynet) |
 
 Zwei Betriebsarten:
 - **Lokaler Testmodus** (ohne Supabase-Schlüssel): alles nur im Browser des Geräts.
@@ -17,7 +17,7 @@ Zwei Betriebsarten:
   - **Von der Datenbank abgelehnt** (z. B. Regelverstoß, gesperrte Runde): der Eintrag bleibt auf dem Gerät, oben steht dauerhaft eine rote Zeile «… ikke lagret i databasen» mit «Prøv igjen», Details und «Forkast endringene». Solange dort etwas steht, überschreibt der Datenbankstand die Daten auf dem Gerät nicht. Wird derselbe Eintrag korrigiert, ersetzt die neue Fassung die abgelehnte.
   - Test dazu (nachgestellte Daten-API, 11 Fälle, kein Supabase nötig): `node tests/test_synk.mjs` im App-Ordner.
   - Test des Imports über mehrere Geräte (Tagesplan + Rundekort in jeder Reihenfolge, wiederholt): `node tests/test_import.mjs` – nimmt die lokalen Kopien in `testdata/_lokal` oder einen Ordner als Argument.
-  - Test für Löschen, Archiv, Zurückholen (mehrere Geräte), Rechte Kontrollør / IK-mat-ansvarlig und Tagesstatus: `node tests/test_runder.mjs`.
+  - Test für Löschen, Archiv, Zurückholen (mehrere Geräte), Rechte Kontrollør / IK-mat-ansvarlig, Tagesstatus und «Dagens steder»: `node tests/test_runder.mjs`.
   - Test für mehrere Bilder je Punkt (mit und ohne 0006, alte App-Fassung): `node tests/test_bilder.mjs`.
   - **Schichten hängen am Stevne.** Wird das Stevne gelöscht und danach nur der Tagesplan importiert, sind die Schichten weg, bis die Rundekort-Datei erneut importiert wird. Die Rückfrage vor dem Löschen nennt deshalb die Zahl der Schichten.
 
@@ -78,6 +78,12 @@ Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator z
 - **Grenze je Feld:** Steht der Feldname als Etikett vor einer Grenze («kjøl ≤ +4 °C»), gilt diese Grenze. Das Feld «målt» nimmt die Grenze dessen, was laut Text gemessen wird («mål kjølen selv» → kjøl). Sonst gilt die Reihenfolge. Eindeutig wird es mit `{"t": …, "felt": […], "grense": […]}` am Prüfpunkt.
 - **«Ved avvik» je Schicht:** `ved_avvik_ccp` (Zusatzzeile für Ofen, Grill, Füllen des Warmhalteschranks) erscheint nur auf Karten, bei denen ein Prüfpunkt oder «Les logg» auf `naar` passt.
 
+**Dagens steder: eine Stelle nach der anderen** (`src/lib/dagsliste.js`). Der Reiter «Runde» zeigt alle Stellen, die im Plan für den Tag offen sind (Schalter «Stengt» im Plan = erscheint nicht).
+- **Vorschlag:** «Nå – foreslått», wenn das Kontrollfenster begonnen hat (Kiosk ohne Fenster: 30 min nach Öffnung) oder das Fenster vorbei, die Stelle aber noch offen ist. «Senere i dag» mit «kontroll fra HH:MM». «Stengt nå» = heute zu, nicht kontrolliert. Ein anderer Tag zeigt nur «Ikke kontrollert» und «Ferdig».
+- **Prüfen:** Name einmal eintragen (das Gerät merkt ihn), Stelle antippen, Checkliste, «Ferdig – …». Das speichert und sperrt sofort; die Stelle steht dann unter «Ferdig i dag» mit Uhrzeit, Name und OK/Avvik. Antippen zeigt den Bericht, «Igjen» prüft ein zweites Mal (die neueste Prüfung zählt). Zurück ohne «Ferdig» lässt die Prüfung offen («Pågår · Name» in der Liste).
+- **Technisch** ist jede Prüfung eine Runde mit genau einer Stelle (`erEnkel()` in `katalog.js`). Avvik, Bilder, Bericht, Verlauf, Archiv, Rechte und Datenbank sind unverändert; keine Migration. Im PDF teilen sich Einzelprüfungen eines Tages die Seiten.
+- **Ausweg:** Kontrollskift und «Runde med flere steder» stehen eingeklappt unter «Flere steder i én runde eller kontrollskift». Nach BUK3 entfernen, wenn niemand sie braucht.
+
 **Was ist heute schon kontrolliert?** Beim Wählen einer freien Runde zeigt jeder Bereich, wie viele Stellen an dem Tag schon gespeichert sind, wann zuletzt und von wem («2 av 6», «✓ Ferdig», «Pågår»). Kontrollierte Stellen sind grün mit Uhrzeit und nicht vorausgewählt (`src/lib/dagstatus.js`).
 
 **Fünf Ansichten zum Vergleichen (Testphase).** In einer laufenden Schicht steht oben «Test · velg visning». Alle fünf schreiben dieselben Antworten, man kann mitten in der Schicht wechseln; die Wahl merkt sich das Gerät.
@@ -112,6 +118,8 @@ src/lib/katalog.js     Checklisten je Stelle (aus den Mitti-Vorlagen), Grenzwert
 src/lib/plan.js        Import _plan_model.json, manuelles Stevne, HUSK-Regeln
 src/lib/rundekort.js   Import rundekort_*.json, Prüfpunkt → Felder + Grenzen, Schicht → Runde
 src/lib/tid.js         Zeitfenster, „åpen nå", Sortierung
+src/lib/dagstatus.js   was ist am Tag schon kontrolliert (je Bereich)
+src/lib/dagsliste.js   Liste «Dagens steder»: Vorschlag nå / senere / stengt, Einzelprüfungen
 src/lib/vurdering.js   Grenzwertprüfung, Pflichtfelder, Status, Telegram-Text
 src/lib/pdf.js         PDF-Export (jsPDF), wird erst beim Export geladen
 src/data/store.js      Zustand + Aktionen + Offline-Warteschlange
