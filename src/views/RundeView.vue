@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { BccButton, BccInput } from '@bcc-code/component-library-vue'
-import { S, app, go, melding, valgtStevne, startRunde, lasRunde, forlatRunde, fortsettRunde } from '../data/store.js'
+import { S, app, go, melding, valgtStevne, startRunde, lagUtkast, lasRunde, forlatRunde, fortsettRunde } from '../data/store.js'
 import { MALER, GRUPPE_REKKEFOLGE, rundeNavn, erEnkel } from '../lib/katalog.js'
 import { dagsliste } from '../lib/dagsliste.js'
 import { huskFor } from '../lib/plan.js'
@@ -24,7 +24,7 @@ const valgtVis = computed(() => VISNINGER.find((v) => v.id === visning.value) ||
 
 /* ---------- aktiv runde (flere steder eller kontrollskift; én kontroll fra «Dagens steder» åpnes direkte i stedet) ---------- */
 const aktiv = computed(() => S.runder.find((r) => r.id === S.aktiv && !r.last && !erEnkel(r)))
-onMounted(() => { if (S.runder.some((r) => r.id === S.aktiv && erEnkel(r))) forlatRunde() })
+onMounted(() => { app.utkast = null; if (S.runder.some((r) => r.id === S.aktiv && erEnkel(r))) forlatRunde() })
 const ferdige = computed(() => (aktiv.value ? aktiv.value.steder.filter((x) => x.ferdig).length : 0))
 const bekreftLas = ref(false)
 function las() {
@@ -74,13 +74,15 @@ const liste = computed(() => dagsliste({ runder: S.runder, stevne: st.value, dat
 const navnFelt = ref(null)
 const GRUPPENAVN = { kiosk: 'Kiosksalg', utlevering: 'Utlevering', kjokken: 'Sentralkjøkken' }
 function apneKontroll(r) {
-  S.aktiv = r.id
+  if (S.runder.some((x) => x.id === r.id)) S.aktiv = r.id
   go({ tab: 'runde', view: 'stasjon', r: r.id, rs: r.steder[0].id, back: { tab: 'runde' }, tittel: r.steder[0].def.navn })
 }
 function kontroller(x) {
   if (x.paagaar) { apneKontroll(x.paagaar); return }
   if (!navn.value.trim()) { melding('Skriv inn navnet ditt først'); navnFelt.value?.querySelector('input')?.focus(); return }
-  apneKontroll(startRunde({ tpl: x.sted.gruppe, dato: rundeDato.value, stevne: st.value, steder: [x.sted], kontrollor: navn.value.trim() }))
+  S.navn = navn.value.trim() // navnet huskes også om man går tilbake uten å svare
+  // åpner bare sjekklisten; kontrollen starter når man svarer på noe
+  apneKontroll(lagUtkast({ tpl: x.sted.gruppe, dato: rundeDato.value, stevne: st.value, steder: [x.sted], kontrollor: navn.value.trim() }))
 }
 function visRapport(x) {
   const r = S.runder.find((y) => y.id === x.gjort.runde)

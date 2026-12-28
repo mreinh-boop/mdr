@@ -1,5 +1,5 @@
 /* App-tilstand + handlinger. Lokal modus (uten Supabase) eller sky-modus med offline-kø. */
-import { reactive, watch } from 'vue'
+import { reactive, watch, toRaw } from 'vue'
 import { sb, rad, hentAlt, utfor, fornyOkt, dbHarFlereBilder } from './sky.js'
 import { alleBilder, bildePatch } from '../lib/bilde.js'
 import { uid, today, nowTime, ukedag } from '../lib/tid.js'
@@ -21,6 +21,8 @@ export const app = reactive({
   meldinger: [],
   // kan databasen lagre flere bilder per punkt (0006)? null = ikke sjekket
   flereBilder: null,
+  // kontroll av ett sted som er åpnet, men ikke påbegynt (se lagUtkast); lagres ikke
+  utkast: null,
 })
 
 /* ---------- melding (toast) ---------- */
@@ -256,17 +258,29 @@ export function kopierDag(st, dag, fra) {
 /* ---------- RUNDE ---------- */
 function upsertRundeHode(r) { upsert('runde', rad.runde(r)) }
 
-export function startRunde({ tpl, dato, stevne, steder, kontrollor }) {
-  const r = {
+function nyRunde({ tpl, dato, stevne, steder, kontrollor }) {
+  return {
     id: uid(), tpl, dato, event: stevne ? stevne.navn : 'Uten stevne', stevneId: stevne?.id || null, kontrollor, last: false, lastTid: null, opprettet: new Date().toISOString(),
     steder: steder.map((s) => ({
       id: uid(), planStedId: s.fraPlan ? s.id : null, ferdig: false, tid: null, svar: {},
       def: { navn: s.navn, items: sjekkpunkter(s), tider: s.tider || '', vindu: s.vindu || '', notes: s.notes || [] },
     })),
   }
-  S.runder.unshift(r); S.aktiv = r.id; S.navn = kontrollor
+}
+function registrer(r) {
+  S.runder.unshift(r); S.aktiv = r.id; S.navn = r.kontrollor
   upsertRundeHode(r)
   r.steder.forEach((rs, n) => upsert('runde_sted', rad.rundeSted(r, rs, n)))
+  return r
+}
+export function startRunde(args) { return registrer(nyRunde(args)) }
+
+/** «Dagens steder»: sjekklisten åpnes som utkast. Ingenting lagres, og ingen ser «Pågår», før man svarer på noe (bekreftUtkast). */
+export function lagUtkast(args) { app.utkast = nyRunde(args); return app.utkast }
+export function bekreftUtkast(r) {
+  if (!r || S.runder.some((x) => x.id === r.id)) return r
+  registrer(toRaw(r))
+  if (app.utkast?.id === r.id) app.utkast = null
   return r
 }
 
@@ -277,10 +291,7 @@ export function startSkift({ stevne, skift, kontrollor }) {
     skift: skiftHode(skift, stevne.rundekort),
     steder: skiftSteder(skift, stevne.rundekort).map((def) => ({ id: uid(), planStedId: null, ferdig: false, tid: null, svar: {}, def })),
   }
-  S.runder.unshift(r); S.aktiv = r.id; S.navn = kontrollor
-  upsertRundeHode(r)
-  r.steder.forEach((rs, n) => upsert('runde_sted', rad.rundeSted(r, rs, n)))
-  return r
+  return registrer(r)
 }
 
 export function settSvar(r, rs, i, patch) {

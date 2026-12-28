@@ -1,14 +1,19 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { BccButton, BccMessage } from '@bcc-code/component-library-vue'
-import { S, app, go, melding, settSvar, settFoto, fullforSted, lasRunde } from '../data/store.js'
+import { S, app, go, melding, settSvar, settFoto, fullforSted, lasRunde, bekreftUtkast } from '../data/store.js'
 import { erEnkel } from '../lib/katalog.js'
 import { mangler, ubesvart } from '../lib/vurdering.js'
 import Sporsmaal from '../components/Sporsmaal.vue'
 import SkiftInfo from '../components/SkiftInfo.vue'
 import SlettRunde from '../components/SlettRunde.vue'
 
-const r = computed(() => S.runder.find((x) => x.id === app.route.r))
+const r = computed(() => S.runder.find((x) => x.id === app.route.r) || (app.utkast?.id === app.route.r ? app.utkast : null))
+// utkast fra «Dagens steder»: kontrollen lagres først ved første svar eller bilde
+const utkast = computed(() => !!r.value && !S.runder.some((x) => x.id === r.value.id))
+function sikre() { if (utkast.value) bekreftUtkast(r.value) }
+function svar(i, patch) { sikre(); settSvar(r.value, rs.value, i, patch) }
+function foto(i, d) { sikre(); settFoto(r.value, rs.value, i, d) }
 const rs = computed(() => r.value?.steder.find((x) => x.id === app.route.rs))
 const ro = computed(() => r.value?.last)
 // én kontroll fra «Dagens steder»: «Ferdig» lagrer og låser, og stedet er kontrollert for dagen
@@ -30,6 +35,7 @@ function lagre(likevel = false) {
   const t = r.value.skift ? ubesvart(rs.value.def.items, rs.value.svar) : 0
   if (t && !likevel) { tomme.value = t; return }
   tomme.value = 0
+  sikre()
   const p = fullforSted(r.value, rs.value)
   if (enkel.value) {
     lasRunde(r.value)
@@ -52,7 +58,7 @@ function lagre(likevel = false) {
     <SkiftInfo v-if="r.skift && !rs.def.logg" :k="r.skift" :vis="['hverStasjon']" :apen="forste ? 'hverStasjon' : ''" />
     <div class="liste">
       <Sporsmaal v-for="(it, i) in rs.def.items" :key="i" :it="it" :i="i" :svar="rs.svar[i] || {}" :ro="ro" :mangler="mangel.includes(i)"
-        @svar="(patch) => settSvar(r, rs, i, patch)" @foto="(d) => settFoto(r, rs, i, d)" />
+        @svar="(patch) => svar(i, patch)" @foto="(d) => foto(i, d)" />
     </div>
     <SkiftInfo v-if="r.skift" :k="r.skift" :vis="['vedAvvik', 'grenser']" />
     <template v-if="!ro">
@@ -63,7 +69,7 @@ function lagre(likevel = false) {
       </div>
       <BccButton v-else :label="enkel ? `Ferdig – ${rs.def.navn}` : `Lagre ${rs.def.navn}`" fluid @click="lagre()" />
       <span v-if="enkel" class="liten muted">Etter «Ferdig» er stedet kontrollert for i dag, og svarene kan ikke endres. Du kan gå tilbake og fortsette senere.</span>
-      <SlettRunde v-if="enkel" :key="'slett' + r.id" :r="r" />
+      <SlettRunde v-if="enkel && !utkast" :key="'slett' + r.id" :r="r" />
       <span v-else-if="rs.ferdig" class="liten muted">Stedet er allerede lagret kl. {{ rs.tid }}. Endringer oppdaterer avvikene til runden låses.</span>
     </template>
   </template>
