@@ -44,7 +44,7 @@ process.env.VITE_SUPABASE_URL = `http://127.0.0.1:${port}`
 process.env.VITE_SUPABASE_ANON_KEY = 'test-nokkel'
 
 const vs = await vite.createServer({ root: appDir, configFile: path.join(appDir, 'vite.config.js'), server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' })
-const lastStore = async () => { const m = await vs.ssrLoadModule('/src/data/store.js'); m.app.bruker = { id: 'test' }; return m }
+const lastStore = async () => { const m = await vs.ssrLoadModule('/src/data/store.js'); m.app.bruker = { id: 'test', app_metadata: { ansvarlig: true } }; return m }
 let st = await lastStore()
 
 /* ---------- Hilfen ---------- */
@@ -202,7 +202,7 @@ globalThis.document = { addEventListener() {}, visibilityState: 'visible' }
 const st2 = await vs.ssrLoadModule('/src/data/store.js')
 sjekk('frische App-Instanz geladen', st2 !== st && st2.app.avvist.length === 0)
 await st2.start()
-st2.app.bruker = { id: 'test' }
+st2.app.bruker = { id: 'test', app_metadata: { ansvarlig: true } }
 anfragen.length = 0
 await st2.oppdaterFraSky()
 sjekk('abgelehnter Eintrag ist nach dem Neustart noch da', st2.app.avvist.length === 1 && vorher.avvist === 1, 'avvist=' + st2.app.avvist.length)

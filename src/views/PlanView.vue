@@ -1,19 +1,18 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { BccButton, BccInput, BccMessage } from '@bcc-code/component-library-vue'
-import { S, app, melding, valgtStevne, importerStevne, importerRundekort, leggTilStevne, slettStevne, leggTilSted, kopierDag } from '../data/store.js'
+import { S, app, melding, ansvarlig as erAnsvarligNaa, valgtStevne, importerStevne, importerRundekort, leggTilStevne, slettStevne, leggTilSted, kopierDag } from '../data/store.js'
 import { dbHarSkift } from '../data/sky.js'
 import { importerPlan, nyttStevne, nyttSted, huskFor } from '../lib/plan.js'
 import { importerRundekortFil, skiftForDag } from '../lib/rundekort.js'
 import { GRUPPER, GRUPPE_REKKEFOLGE } from '../lib/katalog.js'
 import { today, leggTilDager, fmtDate, sorterSteder } from '../lib/tid.js'
-import { erAnsvarlig } from '../lib/bruker.js'
 import StedRad from '../components/StedRad.vue'
 import HuskBoks from '../components/HuskBoks.vue'
 
 const st = computed(() => valgtStevne())
-// importere, lage og slette planen: bare IK-mat-ansvarlig (i lokal testmodus alle)
-const ansvarlig = computed(() => app.modus !== 'sky' || erAnsvarlig(app.bruker))
+// importere, lage, endre og slette planen: bare IK-mat-ansvarlig (i lokal testmodus alle)
+const ansvarlig = computed(() => erAnsvarligNaa())
 const valgtDag = ref(null)
 const apen = ref(null)
 const nyttSkjema = ref(false)
@@ -83,10 +82,11 @@ function lagStevne() {
   leggTilStevne(nyttStevne(navn.trim(), fra, til)); nyttSkjema.value = false; valgtDag.value = null
 }
 function leggTil(g) {
+  if (!ansvarlig.value) return
   const navn = nyNavn.value[g].trim(); if (!navn) return
   const s = nyttSted(g, navn); leggTilSted(st.value, dag.value, s); apen.value = s.id; nyNavn.value[g] = ''
 }
-function kopier() { const f = st.value.dager[dagIndeks.value - 1]; kopierDag(st.value, dag.value, f); melding('Kopiert fra ' + f.ukedag) }
+function kopier() { if (!ansvarlig.value) return; const f = st.value.dager[dagIndeks.value - 1]; kopierDag(st.value, dag.value, f); melding('Kopiert fra ' + f.ukedag) }
 function slett() { if (!ansvarlig.value) return; slettStevne(st.value); bekreftSlett.value = false; valgtDag.value = null }
 </script>
 
@@ -123,6 +123,7 @@ function slett() { if (!ansvarlig.value) return; slettStevne(st.value); bekreftS
       <span class="liten muted">{{ st.kilde }}</span>
       <span v-if="st.skift?.length" class="liten">Rundekort: <b>{{ st.skift.length }} kontrollskift</b><template v-if="st.rundekort?.stand"> · stand {{ st.rundekort.stand }}</template></span>
       <span v-else class="liten muted">Ingen rundekort importert (<code>rundekort_*.json</code>).</span>
+      <span v-if="!ansvarlig" class="liten muted">Planen kan bare endres av IK-mat-ansvarlig.</span>
       <div v-if="ansvarlig" class="flex gap-2 flex-wrap pt-1">
         <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" severity="secondary" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
         <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
@@ -146,7 +147,7 @@ function slett() { if (!ansvarlig.value) return; slettStevne(st.value); bekreftS
       <section class="flex flex-col gap-2">
         <div class="flex items-center gap-2">
           <h2 class="tittel flex-1">{{ dag.ukedag }} {{ fmtDate(dag.dato) }}</h2>
-          <BccButton v-if="dagIndeks > 0" label="Kopier fra dagen før" size="small" severity="secondary" @click="kopier" />
+          <BccButton v-if="ansvarlig && dagIndeks > 0" label="Kopier fra dagen før" size="small" severity="secondary" @click="kopier" />
         </div>
         <span v-if="dag.info" class="liten muted">{{ dag.info }}</span>
         <HuskBoks :husk="husk" />
@@ -162,7 +163,7 @@ function slett() { if (!ansvarlig.value) return; slettStevne(st.value); bekreftS
           </div>
           <div v-if="!skiftDag.length" class="rad muted liten">Ingen kontrollskift denne dagen</div>
         </div>
-        <span class="liten muted">Skiftene kommer fra rundekort-fila. Endres tidene: lag fila på nytt og importer den igjen – runder som er gjort, blir liggende.</span>
+        <span v-if="ansvarlig" class="liten muted">Skiftene kommer fra rundekort-fila. Endres tidene: lag fila på nytt og importer den igjen – runder som er gjort, blir liggende.</span>
       </section>
 
       <section v-for="g in GRUPPE_REKKEFOLGE" :key="g" class="flex flex-col gap-2">
@@ -170,7 +171,7 @@ function slett() { if (!ansvarlig.value) return; slettStevne(st.value); bekreftS
         <div class="liste">
           <StedRad v-for="s in stederI(g)" :key="s.id" :sted="s" :stevne="st" :dag="dag" :apen="apen === s.id" @veksle="apen = apen === s.id ? null : s.id" />
           <div v-if="!stederI(g).length" class="rad muted liten">Ingen steder</div>
-          <div class="flex gap-2 p-3" style="border-top: 1px solid var(--a-line)">
+          <div v-if="ansvarlig" class="flex gap-2 p-3" style="border-top: 1px solid var(--a-line)">
             <input v-model="nyNavn[g]" class="inp flex-1 min-w-0" placeholder="Legg til sted …" @keyup.enter="leggTil(g)" />
             <BccButton label="Legg til" size="small" severity="secondary" @click="leggTil(g)" />
           </div>

@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { BccButton } from '@bcc-code/component-library-vue'
-import { S, app, go, melding, slettRunde } from '../data/store.js'
+import { S, app, go, melding, slettRunde, kanSletteRunde } from '../data/store.js'
 import { dbHarArkiv } from '../data/sky.js'
 
-/* Slett en runde eller et skift: den flyttes til arkivet, med hvem og hvorfor. Brukes i pågående runde og i rapporten. */
+/* Slett en runde eller et skift: den flyttes til arkivet, med hvem og hvorfor. Brukes i pågående runde og i rapporten.
+   Pågående runder kan alle slette; låste bare IK-mat-ansvarlig. */
 const props = defineProps({ r: { type: Object, required: true } })
 const GRUNNER = ['Testrunde', 'Startet ved en feil', 'Registrert to ganger']
 const bekreft = ref(false)
@@ -14,6 +15,7 @@ const grunn = ref('')
 const ord = computed(() => (props.r.skift ? 'skiftet' : 'runden'))
 const ferdige = computed(() => props.r.steder.filter((s) => s.ferdig).length)
 const avvik = computed(() => S.avvik.filter((a) => a.runde === props.r.id).length)
+const kan = computed(() => kanSletteRunde(props.r))
 const mangler = computed(() => !navn.value.trim() || !grunn.value.trim())
 
 async function slett() {
@@ -25,17 +27,17 @@ async function slett() {
     venter.value = false
     if (klar === false) { melding('Databasen er ikke klar for arkivet ennå: 0005_arkiv.sql må kjøres i Supabase først.'); return }
   }
-  slettRunde(r, { navn: navn.value.trim(), grunn: grunn.value.trim() })
+  if (!slettRunde(r, { navn: navn.value.trim(), grunn: grunn.value.trim() })) { melding('Bare IK-mat-ansvarlig kan slette låste runder'); bekreft.value = false; return }
   melding(r.skift ? 'Skiftet ligger i arkivet' : 'Runden ligger i arkivet')
   go(tilbake)
 }
 </script>
 
 <template>
-  <div v-if="bekreft" class="bekreft flex flex-col gap-3">
+  <div v-if="bekreft && kan" class="bekreft flex flex-col gap-3">
     <div class="flex flex-col gap-1">
       <b>Slette {{ ord }}?</b>
-      <span class="liten">{{ ferdige }} av {{ r.steder.length }} steder er kontrollert<template v-if="avvik">, med {{ avvik }} avvik</template>. Alt flyttes til arkivet under «Rapporter» og kan hentes tilbake.</span>
+      <span class="liten">{{ ferdige }} av {{ r.steder.length }} steder er kontrollert<template v-if="avvik">, med {{ avvik }} avvik</template>. Alt flyttes til arkivet under «Rapporter», og IK-mat-ansvarlig kan hente det tilbake.</span>
     </div>
     <label class="felt">Hvem sletter?<input v-model="navn" autocomplete="name" maxlength="80" placeholder="Navn" /></label>
     <div class="flex flex-col gap-2">
@@ -47,5 +49,6 @@ async function slett() {
       <BccButton label="Avbryt" severity="secondary" @click="bekreft = false" />
     </div>
   </div>
-  <div v-else><BccButton :label="`Slett ${ord}`" severity="secondary" @click="bekreft = true" /></div>
+  <div v-else-if="kan"><BccButton :label="`Slett ${ord}`" severity="secondary" @click="bekreft = true" /></div>
+  <p v-else class="liten muted">Låste runder kan bare slettes av IK-mat-ansvarlig.</p>
 </template>

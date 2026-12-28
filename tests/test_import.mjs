@@ -82,7 +82,8 @@ async function nyttApparat() {
   const rk = await vs.ssrLoadModule('/src/lib/rundekort.js')
   await st.start()
   // die Anmeldung meldet ohne echte Sitzung «niemand angemeldet»; für den Test gilt das Gerät als angemeldet
-  const innlogget = () => { st.app.bruker = { id: 'test' } }
+  // Plan und Rundekort importiert nur IK-mat-ansvarlig
+  const innlogget = () => { st.app.bruker = { id: 'test', app_metadata: { ansvarlig: true } } }
   await vent(50); innlogget()
   await st.oppdaterFraSky()
   return {

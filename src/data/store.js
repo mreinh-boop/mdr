@@ -6,6 +6,7 @@ import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
 import { skiftSteder, skiftHode } from '../lib/rundekort.js'
+import { erAnsvarlig } from '../lib/bruker.js'
 
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
@@ -28,6 +29,11 @@ export function melding(tekst) {
   setTimeout(() => { const i = app.meldinger.findIndex((m) => m.id === id); if (i >= 0) app.meldinger.splice(i, 1) }, 3000)
 }
 export function go(route) { app.route = route; window.scrollTo(0, 0) }
+
+/** IK-mat-ansvarlig: legger inn og endrer planen, sletter låste runder og henter runder tilbake (databasen sjekker det samme, 0007/0008).
+ *  Kontrollører (felles tilgang): går runder og kan slette en runde som ikke er låst. Lokal testmodus: alle. */
+export const ansvarlig = () => app.modus !== 'sky' || erAnsvarlig(app.bruker)
+export const kanSletteRunde = (r) => !!r && (!r.last || ansvarlig())
 
 /* ---------- lokal lagring ---------- */
 function lagreLokalt() {
@@ -187,6 +193,7 @@ function lagreHeleStevnet(st) {
 }
 
 export function importerStevne(ny) {
+  if (!ansvarlig()) return null
   const gml = S.stevner.find((x) => x.nr && x.nr === ny.nr)
   if (gml) {
     // samme stevnenummer: planen erstattes (runder, avvik og rundekort blir liggende)
@@ -200,10 +207,12 @@ export function importerStevne(ny) {
     ;[...S.runder, ...S.arkiv].filter((r) => r.stevneId === gml.id).forEach((r) => { r.stevneId = ny.id; upsertRundeHode(r) })
   } else { S.stevner.push(ny); lagreHeleStevnet(ny) }
   S.valgtStevne = ny.id
+  return ny
 }
 
 /** Rundekort (kontrollskift) for et stevne. Kan gjentas: skiftene erstattes, planen og rundene blir liggende. */
 export function importerRundekort(rk) {
+  if (!ansvarlig()) return null
   let st = S.stevner.find((x) => (rk.nr ? x.nr === rk.nr : x.navn === rk.navn))
   const datoer = [...new Set(rk.skift.map((s) => s.dato))].sort()
   const nyDag = (d) => ({ id: uid(), dato: d, ukedag: ukedag(d), info: '', steder: [] })
@@ -222,9 +231,10 @@ export function importerRundekort(rk) {
   return st
 }
 
-export function leggTilStevne(st) { S.stevner.push(st); lagreHeleStevnet(st); S.valgtStevne = st.id }
+export function leggTilStevne(st) { if (!ansvarlig()) return; S.stevner.push(st); lagreHeleStevnet(st); S.valgtStevne = st.id }
 
 export function slettStevne(st) {
+  if (!ansvarlig()) return
   S.stevner.splice(S.stevner.indexOf(st), 1)
   slett('stevne', { id: st.id })
   // rundene står igjen uten stevne, som i databasen
@@ -232,10 +242,12 @@ export function slettStevne(st) {
   S.valgtStevne = S.stevner[0]?.id || null
 }
 
-export function lagreSted(st, dag, s) { upsert('plan_sted', rad.sted(dag, s, dag.steder.indexOf(s))) }
-export function leggTilSted(st, dag, s) { dag.steder.push(s); lagreSted(st, dag, s) }
-export function fjernSted(st, dag, s) { dag.steder.splice(dag.steder.indexOf(s), 1); slett('plan_sted', { id: s.id }) }
+// dagsplanen endres bare av IK-mat-ansvarlig; for andre er stedene bare til å se på
+export function lagreSted(st, dag, s) { if (!ansvarlig()) return; upsert('plan_sted', rad.sted(dag, s, dag.steder.indexOf(s))) }
+export function leggTilSted(st, dag, s) { if (!ansvarlig()) return; dag.steder.push(s); lagreSted(st, dag, s) }
+export function fjernSted(st, dag, s) { if (!ansvarlig()) return; dag.steder.splice(dag.steder.indexOf(s), 1); slett('plan_sted', { id: s.id }) }
 export function kopierDag(st, dag, fra) {
+  if (!ansvarlig()) return
   dag.steder.forEach((s) => slett('plan_sted', { id: s.id }))
   dag.steder = fra.steder.map((s) => ({ ...JSON.parse(JSON.stringify(s)), id: uid() }))
   dag.steder.forEach((s, n) => upsert('plan_sted', rad.sted(dag, s, n)))
@@ -328,6 +340,8 @@ export const finnRunde = (id) => S.runder.find((x) => x.id === id) || S.arkiv.fi
 
 /** Slette = flytte til arkivet, på alle enheter. Runden, svarene, bildene og avvikene blir liggende og kan hentes tilbake. */
 export function slettRunde(r, { navn, grunn }) {
+  // låste runder: bare IK-mat-ansvarlig
+  if (!kanSletteRunde(r)) return false
   const avvik = S.avvik.filter((a) => a.runde === r.id)
   loggPaaEnheten(r, 'slettet', navn, grunn)
   S.runder = S.runder.filter((x) => x.id !== r.id)
@@ -336,10 +350,12 @@ export function slettRunde(r, { navn, grunn }) {
   const slettet = new Date().toISOString()
   S.arkiv.unshift({ ...r, slettet: { tid: slettet, navn, grunn }, avvik })
   upsert('runde', { ...rad.runde(r), slettet, slettet_navn: navn, slettet_grunn: grunn })
+  return true
 }
 
 /** Fra arkivet og tilbake til rapportene. */
 export function hentTilbake(r, navn) {
+  if (!ansvarlig()) return false
   const { slettet, avvik, ...runde } = r
   loggPaaEnheten(runde, 'hentet tilbake', navn)
   S.arkiv = S.arkiv.filter((x) => x.id !== r.id)
@@ -347,6 +363,7 @@ export function hentTilbake(r, navn) {
   S.avvik.push(...(avvik || []))
   // databasen fører navnet i historikken og tømmer feltet etterpå
   upsert('runde', { ...rad.runde(runde), slettet: null, slettet_navn: navn, slettet_grunn: null })
+  return true
 }
 
 /* ---------- AVVIK ---------- */

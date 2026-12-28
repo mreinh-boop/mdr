@@ -1,4 +1,4 @@
-// Test: Runden löschen, Archiv und Zurückholen (mehrere Geräte) und «was ist heute schon kontrolliert» (src/lib/dagstatus.js).
+// Test: Runden löschen, Archiv und Zurückholen (mehrere Geräte), Rechte Kontrollør / IK-mat-ansvarlig und «was ist heute schon kontrolliert» (src/lib/dagstatus.js).
 // Aufruf im App-Ordner: node tests/test_runder.mjs   (braucht kein Supabase und kein Netz)
 import http from 'node:http'
 import path from 'node:path'
@@ -52,7 +52,8 @@ async function apparat(email) {
   const st = await vs.ssrLoadModule('/src/data/store.js')
   const sky = await vs.ssrLoadModule('/src/data/sky.js')
   await st.start(); await vent(50)
-  const inn = () => { st.app.bruker = { id: 'test', email } }
+  // LEDER = IK-mat-ansvarlig (markiert), alle anderen = gemeinsamer Zugang der Kontrollører
+  const inn = () => { st.app.bruker = { id: 'test', email, app_metadata: email === LEDER ? { ansvarlig: true } : {} } }
   inn(); await st.oppdaterFraSky()
   return { st, sky, send: async () => { inn(); await st.synk() }, hent: async () => { inn(); await st.oppdaterFraSky() } }
 }
@@ -60,14 +61,15 @@ let feil = 0
 const sjekk = (navn, ok, detalj = '') => { if (!ok) feil++; console.log(`${ok ? 'ok  ' : 'FEIL'}  ${navn}${ok || !detalj ? '' : '  → ' + detalj}`) }
 const sted = (navn) => ({ id: crypto.randomUUID(), gruppe: 'kiosk', navn, tider: '', vindu: '', notes: [], kort: [], mal: { tpl: 'kiosk', id: 'kiosk' }, fraPlan: false })
 const FELLES = 'felles@kmdr.de'
+const LEDER = 'test-ansvarlig@kmdr.de'
 
 /* ---------- 1 · laufende Runde löschen, zweites Gerät arbeitet noch daran ---------- */
 console.log('\n1 · laufende Runde löschen, ein anderes Gerät hat noch Antworten dazu')
-const a = await apparat(FELLES)
+const a = await apparat(LEDER)
 const r1 = a.st.startRunde({ tpl: 'kiosk', dato: '2026-12-28', stevne: null, steder: [sted('A'), sted('B')], kontrollor: 'Test' })
 const r2 = a.st.startRunde({ tpl: 'kiosk', dato: '2026-12-28', stevne: null, steder: [sted('C')], kontrollor: 'Test' })
 await a.send()
-const b = await apparat(FELLES)
+const b = await apparat(LEDER)
 sjekk('zweites Gerät sieht beide Runden', b.st.S.runder.length === 2)
 a.st.S.avvik.push({ id: crypto.randomUUID(), runde: r1.id, rs: r1.steder[0].id, navn: 'A', i: 0, lvl: 'warn', tekst: 'x', dato: '2026-12-28', status: 'åpen' })
 a.st.lagreAvvik(a.st.S.avvik[0])
@@ -101,7 +103,7 @@ sjekk('Bericht findet sie auch im Archiv', b.st.finnRunde(r2.id)?.slettet?.navn 
 b.st.hentTilbake(b.st.S.arkiv[0], 'Kari')
 sjekk('zurückgeholt: sofort wieder da, mit Avvik', b.st.S.runder[0]?.id === r2.id && !b.st.S.runder[0].slettet && b.st.S.avvik.length === 1 && b.st.S.arkiv.length === 1)
 await b.hent()
-const c = await apparat(FELLES)
+const c = await apparat(LEDER)
 const r2c = c.st.S.runder.find((r) => r.id === r2.id)
 sjekk('auch auf einem neuen Gerät: unverändert gesperrt, Antwort, Notiz und Avvik da', r2c?.last && r2c.steder[0].svar[0].v === 'nei' && r2c.steder[0].svar[0].note === 'merknad' && c.st.S.avvik.length === 1 && c.st.S.arkiv.length === 1)
 
@@ -135,13 +137,47 @@ const cache4 = JSON.parse(lager.get('ikmat-v1') || '{}')
 sjekk('Stelle in der Runde bleibt auf dem Gerät gespeichert', cache4.plass?.[r4.id]?.si === 1 && cache4.plass?.[r4.id]?.pi === 2, JSON.stringify(cache4.plass))
 c.st.fortsettRunde({ ...c.st.finnRunde(r4.id), last: true })
 sjekk('gesperrte Runde lässt sich nicht fortsetzen', c.st.S.aktiv === null)
-const e = await apparat(FELLES)
+const e = await apparat(LEDER)
 sjekk('anderes Gerät sieht die offene Runde und kann sie fortsetzen', e.st.S.runder.some((r) => r.id === r4.id && !r.last) && (e.st.fortsettRunde(e.st.finnRunde(r4.id)), e.st.S.aktiv === r4.id))
 
 sjekk('Datenbank mit 0005 wird erkannt', (await b.sky.dbHarArkiv()) === true)
 harArkiv = false
 sjekk('Datenbank ohne 0005 wird erkannt', (await b.sky.dbHarArkiv()) === false)
 harArkiv = true
+/* ---------- 2c · Rechte: gemeinsamer Zugang (Kontrollør) ---------- */
+console.log('\n2c · gemeinsamer Zugang: kontrollieren ja, Plan und Archiv nein')
+const stP = { id: crypto.randomUUID(), nr: '2', navn: 'Plan', qa: [], dager: [{ id: crypto.randomUUID(), dato: '2026-12-28', ukedag: 'mandag', info: '', steder: [{ ...sted('P1'), aktiv: true }, { ...sted('P2'), aktiv: true }] }] }
+e.st.leggTilStevne(stP); await e.send()
+sjekk('IK-mat-ansvarlig legt einen Plan an', e.st.ansvarlig() === true && db.plan_sted.size >= 2 && !e.st.app.avvist.length)
+const k = await apparat(FELLES)
+sjekk('gemeinsamer Zugang ist kein IK-mat-ansvarlig', k.st.ansvarlig() === false)
+const kSt = k.st.S.stevner.find((x) => x.id === stP.id), kDag = kSt?.dager[0]
+sjekk('sieht den Plan', kDag?.steder.length === 2)
+const antallSteder = db.plan_sted.size
+kDag.steder[0].aktiv = false; k.st.lagreSted(kSt, kDag, kDag.steder[0])
+k.st.leggTilSted(kSt, kDag, sted('P3'))
+k.st.fjernSted(kSt, kDag, kDag.steder[1])
+k.st.kopierDag(kSt, kDag, { steder: [] })
+k.st.leggTilStevne({ id: crypto.randomUUID(), nr: '', navn: 'Neu', qa: [], dager: [] })
+const importRes = k.st.importerStevne({ id: crypto.randomUUID(), nr: '2', navn: 'Plan', dager: [], qa: [] })
+k.st.slettStevne(kSt)
+await k.send()
+sjekk('ändert, ergänzt, entfernt, importiert und löscht nichts am Plan', importRes === null && k.st.S.stevner.length === e.st.S.stevner.length && kDag.steder.length === 2 && db.plan_sted.size === antallSteder && db.stevne.has(stP.id) && !k.st.app.ko.length && !k.st.app.avvist.length, JSON.stringify({ stevner: k.st.S.stevner.length, steder: kDag.steder.length, db: db.plan_sted.size, vorher: antallSteder }))
+const rk1 = k.st.startRunde({ tpl: 'kiosk', dato: '2026-12-28', stevne: kSt, steder: [kDag.steder[0]], kontrollor: 'Kontrollør' })
+k.st.settSvar(rk1, rk1.steder[0], 0, { v: 'ja' })
+sjekk('darf eine offene Runde löschen', k.st.kanSletteRunde(rk1) && k.st.slettRunde(rk1, { navn: 'Ola', grunn: 'Startet ved en feil' }) === true && k.st.S.arkiv.some((r) => r.id === rk1.id))
+const rk2 = k.st.startRunde({ tpl: 'kiosk', dato: '2026-12-28', stevne: kSt, steder: [kDag.steder[1]], kontrollor: 'Kontrollør' })
+k.st.settSvar(rk2, rk2.steder[0], 0, { v: 'ja' }); k.st.lasRunde(rk2)
+sjekk('darf eine gesperrte Runde nicht löschen', !k.st.kanSletteRunde(rk2) && k.st.slettRunde(rk2, { navn: 'Ola', grunn: 'Testrunde' }) === false && k.st.S.runder.some((r) => r.id === rk2.id))
+sjekk('darf nichts aus dem Archiv zurückholen', k.st.hentTilbake(k.st.S.arkiv.find((r) => r.id === rk1.id), 'Ola') === false && k.st.S.arkiv.some((r) => r.id === rk1.id))
+await k.send()
+sjekk('in der Datenbank: offene im Archiv, gesperrte nicht, nichts abgelehnt', !!db.runde.get(rk1.id)?.slettet && db.runde.get(rk2.id)?.last === true && !db.runde.get(rk2.id)?.slettet && !k.st.app.avvist.length)
+await e.hent()
+sjekk('IK-mat-ansvarlig darf die gesperrte Runde löschen und zurückholen', e.st.slettRunde(e.st.finnRunde(rk2.id), { navn: 'Leder', grunn: 'Testrunde' }) === true && e.st.hentTilbake(e.st.finnRunde(rk2.id), 'Leder') === true)
+k.st.app.modus = 'lokal'
+sjekk('lokaler Testmodus ohne Datenbank: alle dürfen alles', k.st.ansvarlig() === true && k.st.kanSletteRunde({ last: true }))
+k.st.app.modus = 'sky'
+
 /* ---------- 3 · was ist am Tag schon kontrolliert ---------- */
 console.log('\n3 · Tagesstatus je Bereich')
 const { dagStatus } = await vs.ssrLoadModule('/src/lib/dagstatus.js')
