@@ -10,6 +10,9 @@ export function tilEpost(inntasting) {
 }
 
 
+/** IK-mat-ansvarlig: Zugang mit app_metadata.ansvarlig = true (setzt nur der Admin in Supabase, siehe 0007). */
+export const erAnsvarlig = (bruker) => bruker?.app_metadata?.ansvarlig === true
+
 /** Adresse aus Supabase → Anzeige in der App (ohne die ergänzte Domain). */
 export function visBruker(epost) {
   const e = String(epost || '')

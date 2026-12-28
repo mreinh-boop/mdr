@@ -1,17 +1,20 @@
 <script setup>
 /* Visning 2 – Steg for steg: ett punkt om gangen, store knapper, går videre av seg selv. */
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { BccButton } from '@bcc-code/component-library-vue'
-import { melding, settSvar, settFoto } from '../../data/store.js'
+import { S, melding, settSvar, settFoto } from '../../data/store.js'
 import { grupper, manglerI, nesteAapne, lagreStasjon } from '../../lib/skiftvis.js'
 import TallFelt from '../../components/TallFelt.vue'
 import KravRad from '../../components/KravRad.vue'
 import HuskBoks from '../../components/HuskBoks.vue'
 
 const props = defineProps({ r: Object })
-const forste = nesteAapne(props.r)
+// tilbake i runden: samme stasjon og punkt som sist, så lenge stasjonen ikke er lagret i mellomtiden
+const sist = S.plass?.[props.r.id]
+const fortsett = sist && props.r.steder[sist.si] && !props.r.steder[sist.si].ferdig
+const forste = fortsett ? sist.si : nesteAapne(props.r)
 const si = ref(forste < 0 ? 0 : forste)
-const pi = ref(-1) // -1 = «gå til stasjonen», gr.length = ferdig
+const pi = ref(fortsett ? sist.pi : -1) // -1 = «gå til stasjonen», gr.length = ferdig
 const visMangler = ref(false)
 const rs = computed(() => props.r.steder[si.value])
 const gr = computed(() => grupper(rs.value.def.items))
@@ -21,6 +24,8 @@ const ferdigSkjerm = ref(forste < 0)
 const svar = (i) => rs.value.svar[i] || {}
 const harSvar = computed(() => g.value?.idx.some((i) => svar(i).v || svar(i).photo))
 const sisteSteg = computed(() => pi.value === gr.value.length - 1)
+if (pi.value >= gr.value.length) pi.value = -1
+watch([si, pi], ([s, p]) => { if (!S.plass) S.plass = {}; S.plass[props.r.id] = { si: s, pi: p } }, { immediate: true })
 
 const KNAPPER = { yn: [['ja', 'OK', 'ja'], ['nei', 'Avvik', 'nei'], ['ia', 'Ikke aktuelt', 'ia']], crit: [['nei', 'Nei', 'ja'], ['ja', 'Ja – kritisk', 'nei']] }
 

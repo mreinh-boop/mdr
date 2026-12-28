@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { BccTextarea } from '@bcc-code/component-library-vue'
 import { vurderTemp, verdictTekst, kravFor } from '../lib/vurdering.js'
-import { komprimer } from '../lib/bilde.js'
-import FotoBilde from './FotoBilde.vue'
+import { alleBilder } from '../lib/bilde.js'
+import BildeListe from './BildeListe.vue'
 
 const props = defineProps({ it: Object, i: Number, svar: Object, ro: Boolean, mangler: Boolean })
 const emit = defineEmits(['svar', 'foto'])
@@ -25,7 +25,8 @@ const klasse = computed(() => {
 /* Rundekort-punkter (valgfri): notat og bilde kan legges til uten at det er krav. */
 const aapneNotat = ref(false)
 const visNotat = computed(() => krav.value.note || props.svar.note || aapneNotat.value)
-const visFoto = computed(() => krav.value.photo || props.svar.photo || props.it.t === 'photo' || props.it.foto || (props.it.ok && props.svar.v === 'nei'))
+const harBilde = computed(() => alleBilder(props.svar).length > 0)
+const visFoto = computed(() => krav.value.photo || harBilde.value || props.it.t === 'photo' || props.it.foto || (props.it.ok && props.svar.v === 'nei'))
 const kanNotat = computed(() => props.it.valgfri && props.it.t !== 'temp' && !visNotat.value && !props.ro)
 const iGruppe = computed(() => props.it.under || props.it.hode)
 // iPhone-talltastaturet har ikke minustegn: egen ±-knapp på frysefelt
@@ -38,12 +39,6 @@ function snu() {
 function velg(v) {
   // valgfrie punkter kan nullstilles ved å trykke på samme svar igjen
   emit('svar', { v: props.it.valgfri && props.svar.v === v ? null : v })
-}
-async function velgFoto(e) {
-  const f = e.target.files[0]; if (!f) return
-  const d = await komprimer(f)
-  if (d) emit('foto', d)
-  e.target.value = ''
 }
 </script>
 
@@ -72,11 +67,9 @@ async function velgFoto(e) {
     </label>
 
     <div v-if="visFoto || kanNotat" class="foto flex items-center gap-2 flex-wrap">
-      <FotoBilde v-if="svar.photo" :kilde="svar.photo" />
-      <button v-if="svar.photo && !ro" class="chip" @click="emit('svar', { photo: undefined })">Fjern</button>
-      <span v-if="visFoto && !svar.photo && !ro" class="filknapp chip" style="color: var(--a-fg)">📷 Ta bilde<input type="file" accept="image/*" capture="environment" aria-label="Ta bilde" @change="velgFoto" /></span>
+      <BildeListe :svar="svar" :ro="ro" :kan="visFoto" @svar="(p) => emit('svar', p)" @foto="(d) => emit('foto', d)" />
       <button v-if="kanNotat" class="chip" @click="aapneNotat = true">+ Notat</button>
-      <span v-if="krav.photo && !svar.photo && it.t !== 'photo'" class="krav">bilde påkrevd</span>
+      <span v-if="krav.photo && !harBilde && it.t !== 'photo'" class="krav">bilde påkrevd</span>
     </div>
 
     <span v-if="it.t === 'crit' && svar.v === 'ja'" class="liten">Ring skiftleder umiddelbart.</span>

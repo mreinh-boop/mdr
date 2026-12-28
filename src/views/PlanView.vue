@@ -7,10 +7,13 @@ import { importerPlan, nyttStevne, nyttSted, huskFor } from '../lib/plan.js'
 import { importerRundekortFil, skiftForDag } from '../lib/rundekort.js'
 import { GRUPPER, GRUPPE_REKKEFOLGE } from '../lib/katalog.js'
 import { today, leggTilDager, fmtDate, sorterSteder } from '../lib/tid.js'
+import { erAnsvarlig } from '../lib/bruker.js'
 import StedRad from '../components/StedRad.vue'
 import HuskBoks from '../components/HuskBoks.vue'
 
 const st = computed(() => valgtStevne())
+// importere, lage og slette planen: bare IK-mat-ansvarlig (i lokal testmodus alle)
+const ansvarlig = computed(() => app.modus !== 'sky' || erAnsvarlig(app.bruker))
 const valgtDag = ref(null)
 const apen = ref(null)
 const nyttSkjema = ref(false)
@@ -84,11 +87,11 @@ function leggTil(g) {
   const s = nyttSted(g, navn); leggTilSted(st.value, dag.value, s); apen.value = s.id; nyNavn.value[g] = ''
 }
 function kopier() { const f = st.value.dager[dagIndeks.value - 1]; kopierDag(st.value, dag.value, f); melding('Kopiert fra ' + f.ukedag) }
-function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.value = null }
+function slett() { if (!ansvarlig.value) return; slettStevne(st.value); bekreftSlett.value = false; valgtDag.value = null }
 </script>
 
 <template>
-  <section v-if="nyttSkjema" class="kort flex flex-col gap-3">
+  <section v-if="nyttSkjema && ansvarlig" class="kort flex flex-col gap-3">
     <h2 class="tittel">Nytt stevne</h2>
     <label class="felt">Navn <BccInput v-model="ns.navn" placeholder="F.eks. Søstrestevne · 2705" /></label>
     <div class="flex gap-3 flex-wrap">
@@ -101,8 +104,9 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
 
   <section v-if="!st" class="kort flex flex-col gap-3">
     <h2 class="tittel">Ingen stevne planlagt</h2>
-    <p class="liten muted">Importer filene som IK-MAT-generatoren lager: dagsplanen (<code>_plan_model.json</code>) og rundekortene per kontrollskift (<code>rundekort_*.json</code>). Du kan velge begge samtidig. Eller legg inn et stevne for hånd.</p>
-    <div class="flex gap-2 flex-wrap">
+    <p v-if="!ansvarlig" class="liten muted">IK-mat-ansvarlig legger inn planen og rundekortene.</p>
+    <p v-if="ansvarlig" class="liten muted">Importer filene som IK-MAT-generatoren lager: dagsplanen (<code>_plan_model.json</code>) og rundekortene per kontrollskift (<code>rundekort_*.json</code>). Du kan velge begge samtidig. Eller legg inn et stevne for hånd.</p>
+    <div v-if="ansvarlig" class="flex gap-2 flex-wrap">
       <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
       <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
       <BccButton v-if="kanHenteTestdata" label="Hent BUK3-testdata" size="small" severity="secondary" @click="hentTestdata" />
@@ -119,13 +123,13 @@ function slett() { slettStevne(st.value); bekreftSlett.value = false; valgtDag.v
       <span class="liten muted">{{ st.kilde }}</span>
       <span v-if="st.skift?.length" class="liten">Rundekort: <b>{{ st.skift.length }} kontrollskift</b><template v-if="st.rundekort?.stand"> · stand {{ st.rundekort.stand }}</template></span>
       <span v-else class="liten muted">Ingen rundekort importert (<code>rundekort_*.json</code>).</span>
-      <div class="flex gap-2 flex-wrap pt-1">
+      <div v-if="ansvarlig" class="flex gap-2 flex-wrap pt-1">
         <span class="filknapp"><BccButton label="Importer plan / rundekort" size="small" severity="secondary" /><input type="file" multiple accept=".json,application/json" aria-label="Importer plan" @change="lesFil" /></span>
         <BccButton label="Nytt stevne" size="small" severity="secondary" @click="nyttSkjema = true" />
         <BccButton v-if="kanHenteTestdata" label="Hent BUK3-testdata" size="small" severity="secondary" @click="hentTestdata" />
         <BccButton label="Slett" size="small" severity="secondary" text @click="bekreftSlett = true" />
       </div>
-      <div v-if="bekreftSlett" class="bekreft flex flex-col gap-2 liten">
+      <div v-if="bekreftSlett && ansvarlig" class="bekreft flex flex-col gap-2 liten">
         <span>Slette planen<template v-if="st.skift?.length"> og de {{ st.skift.length }} kontrollskiftene</template> for «{{ st.navn }}»? Runder og rapporter som er gjort, blir liggende.</span>
         <span v-if="st.skift?.length">Kontrollskiftene må da importeres på nytt fra rundekort-fila.</span>
         <div class="flex gap-2"><BccButton label="Slett planen" severity="danger" size="small" @click="slett" /><BccButton label="Avbryt" severity="secondary" size="small" @click="bekreftSlett = false" /></div>

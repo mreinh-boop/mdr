@@ -23,7 +23,11 @@ export const rad = {
     ...(r.skift ? { skift: r.skift } : {}),
   }),
   rundeSted: (r, rs, n) => ({ id: rs.id, runde_id: r.id, plan_sted_id: rs.planStedId || null, sortering: n, def: rs.def, ferdig: !!rs.ferdig, kontrollert_kl: rs.tid || null }),
-  svar: (rs, i, a) => ({ runde_sted_id: rs.id, idx: +i, verdi: a.v ?? null, notat: a.note ?? null, foto: a.fotoPath || null, endret: new Date().toISOString() }),
+  // ekstra_foto bare når databasen har kolonnen (0006), ellers ville svaret bli avvist
+  svar: (rs, i, a, flereBilder = false) => ({
+    runde_sted_id: rs.id, idx: +i, verdi: a.v ?? null, notat: a.note ?? null, foto: a.fotoPath || null, endret: new Date().toISOString(),
+    ...(flereBilder ? { ekstra_foto: (a.ekstra || []).map((b) => b.fotoPath).filter(Boolean) } : {}),
+  }),
   avvik: (a) => ({
     id: a.id, runde_id: a.runde, runde_sted_id: a.rs, sted_navn: a.navn, idx: a.i, niva: a.lvl, tekst: a.tekst,
     verdi: a.verdi || '', krav: a.krav || '', notat: a.notat || '', dato: a.dato, tid: a.tid || '', av: a.av || '',
@@ -44,6 +48,8 @@ async function dbHar(tabell, kolonne) {
 export const dbHarSkift = () => dbHar('stevne', 'skift')
 /** Sletting av runder med arkiv og historikk: migrasjon 0005 (bygger på 0003). */
 export const dbHarArkiv = () => dbHar('runde', 'slettet_grunn')
+/** Flere bilder per punkt: migrasjon 0006. */
+export const dbHarFlereBilder = () => dbHar('svar', 'ekstra_foto')
 
 /** Historikken for en runde (låst, slettet, hentet tilbake), eldste først. null uten nett eller uten migrasjon 0005. */
 export async function hentLogg(rundeId) {
@@ -78,7 +84,10 @@ export async function hentAlt() {
     const a = {}
     if (s.verdi != null) a.v = s.verdi
     if (s.notat != null) a.note = s.notat
-    if (s.foto) { a.photo = s.foto; a.fotoPath = s.foto }
+    // første bilde i «foto», resten i «ekstra_foto»; mangler det første (eldre app har fjernet det), rykker neste opp
+    const stier = [s.foto, ...(s.ekstra_foto || [])].filter(Boolean)
+    if (stier.length) { a.photo = stier[0]; a.fotoPath = stier[0] }
+    if (stier.length > 1) a.ekstra = stier.slice(1).map((p) => ({ photo: p, fotoPath: p }))
     svarPer.get(s.runde_sted_id)[s.idx] = a
   })
   const tilRunde = (r) => ({

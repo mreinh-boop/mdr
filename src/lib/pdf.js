@@ -4,6 +4,7 @@ import { autoTable } from 'jspdf-autotable'
 import { rundeNavn } from './katalog.js'
 import { fmtDate, today, nowTime, ukedag } from './tid.js'
 import { vurderTemp, statusFor } from './vurdering.js'
+import { alleBilder } from './bilde.js'
 
 // jsPDF-standardfonter kan bare WinAnsi: bytt ut tegn som ellers forsvinner
 const P = (s) => String(s ?? '').replace(/−/g, '-').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/[–—]/g, '-')
@@ -18,7 +19,7 @@ function svarPdf(it, a) {
     const v = vurderTemp(it, a.v)
     return { t: a.v + ' ' + (it.unit || '°C') + (v === 'ok' ? '  OK' : v === 'warn' ? '  AVVIK' : v === 'crit' ? '  KRITISK' : ''), lvl: v === 'ok' ? '' : v }
   }
-  if (it.t === 'photo') return { t: a.photo ? 'Bilde (se under)' : 'Ikke tatt', lvl: a.photo ? '' : 'none' }
+  if (it.t === 'photo') { const n = alleBilder(a).length; return { t: n > 1 ? n + ' bilder (se under)' : n ? 'Bilde (se under)' : 'Ikke tatt', lvl: n ? '' : 'none' } }
   return { t: '', lvl: '' }
 }
 
@@ -109,7 +110,7 @@ export async function lagStevnePdf(gruppe, alleAvvik, hentBilde) {
           if (d.section === 'head' && d.column.index === 2) { d.cell.styles.halign = 'right'; if (sta.c === 'crit') d.cell.styles.fillColor = RED; else if (sta.c === 'warn') d.cell.styles.fillColor = ORA }
         },
       }) + 3
-      const bilder = rs.ferdig ? st.items.map((it, i) => (sv[i] || {}).photo).filter(Boolean) : []
+      const bilder = rs.ferdig ? st.items.flatMap((it, i) => alleBilder(sv[i]).map((b) => b.photo)) : []
       if (bilder.length) {
         let x = M; const SZ = 34
         if (y + SZ > 282) { doc.addPage(); y = 20 }

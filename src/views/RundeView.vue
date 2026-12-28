@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { BccButton, BccInput } from '@bcc-code/component-library-vue'
-import { S, app, go, melding, valgtStevne, startRunde, lasRunde } from '../data/store.js'
+import { S, app, go, melding, valgtStevne, startRunde, lasRunde, forlatRunde, fortsettRunde } from '../data/store.js'
 import { MALER, GRUPPE_REKKEFOLGE, rundeNavn } from '../lib/katalog.js'
 import { huskFor } from '../lib/plan.js'
 import { skiftForDag, skiftNokkel, skiftNaa } from '../lib/rundekort.js'
@@ -33,6 +33,10 @@ function las() {
 function apneSted(rs) {
   go({ tab: 'runde', view: 'stasjon', r: aktiv.value.id, rs: rs.id, back: { tab: 'runde' }, tittel: rs.def.navn })
 }
+function tilOversikt() { forlatRunde(); window.scrollTo(0, 0); melding('Runden står åpen – fortsett når du vil') }
+// påbegynte runder (fra alle enheter): vises øverst i oversikten med «Fortsett»
+const paabegynte = computed(() => S.runder.filter((r) => !r.last).sort((a, b) => b.dato.localeCompare(a.dato) || (b.opprettet || '').localeCompare(a.opprettet || '')))
+const antallFerdig = (r) => r.steder.filter((x) => x.ferdig).length
 const undertekst = (rs) => (rs.tid ? 'kontrollert kl. ' + rs.tid : rs.def.tider || rs.def.hva || rs.def.items.length + ' punkter')
 
 /* ---------- ny runde ---------- */
@@ -100,6 +104,7 @@ function apneSkift(s) {
       </div>
       <div class="fremdrift"><i :style="{ width: (aktiv.steder.length ? (ferdige / aktiv.steder.length) * 100 : 0) + '%' }" /></div>
       <span class="liten muted">{{ aktiv.event }}</span>
+      <button class="chip self-start" @click="tilOversikt">‹ Til oversikten</button>
     </section>
     <template v-if="aktiv.skift">
       <section class="visvelger flex flex-col gap-2">
@@ -146,6 +151,18 @@ function apneSkift(s) {
 
   <!-- NY RUNDE -->
   <template v-else>
+    <section v-if="paabegynte.length" class="flex flex-col gap-2">
+      <span class="overtekst">Påbegynt ({{ paabegynte.length }})</span>
+      <div class="liste">
+        <div v-for="r in paabegynte" :key="r.id" class="rad" style="cursor: default">
+          <span class="flex-1 min-w-0">
+            <b class="block font-semibold truncate">{{ r.skift ? `Kontrollskift ${r.skift.fra}–${r.skift.til}` : rundeNavn(r) }}</b>
+            <span class="liten muted">{{ fmtDate(r.dato) }} · {{ r.kontrollor }} · {{ antallFerdig(r) }} av {{ r.steder.length }} kontrollert</span>
+          </span>
+          <BccButton label="Fortsett" size="small" @click="fortsettRunde(r)" />
+        </div>
+      </div>
+    </section>
     <section v-if="st" class="flex flex-col gap-2">
       <span class="overtekst">{{ st.navn }}</span>
       <div class="chips">

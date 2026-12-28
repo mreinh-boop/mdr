@@ -13,3 +13,15 @@ export function komprimer(file, maks = 1024) {
     img.src = url
   })
 }
+
+/* Flere bilder per punkt: det første står i photo/fotoPath (som før), resten i ekstra: [{photo, fotoPath}]. */
+export const MAKS_BILDER = 5
+
+/** Alle bilder for et svar, i rekkefølge. */
+export const alleBilder = (a = {}) => [...(a.photo ? [{ photo: a.photo, fotoPath: a.fotoPath }] : []), ...(a.ekstra || []).filter((b) => b.photo)]
+
+/** Endring som gir svaret akkurat disse bildene (tom liste = ingen bilder). */
+export function bildePatch(liste) {
+  const [forste, ...rest] = liste
+  return { photo: forste?.photo, fotoPath: forste?.fotoPath, ekstra: rest.map((b) => ({ photo: b.photo, ...(b.fotoPath ? { fotoPath: b.fotoPath } : {}) })) }
+}

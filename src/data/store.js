@@ -1,6 +1,7 @@
 /* App-tilstand + handlinger. Lokal modus (uten Supabase) eller sky-modus med offline-kø. */
 import { reactive, watch } from 'vue'
-import { sb, rad, hentAlt, utfor, fornyOkt } from './sky.js'
+import { sb, rad, hentAlt, utfor, fornyOkt, dbHarFlereBilder } from './sky.js'
+import { alleBilder, bildePatch } from '../lib/bilde.js'
 import { uid, today, nowTime, ukedag } from '../lib/tid.js'
 import { sjekkpunkter } from '../lib/katalog.js'
 import { problemer } from '../lib/vurdering.js'
@@ -9,12 +10,16 @@ import { skiftSteder, skiftHode } from '../lib/rundekort.js'
 const CACHE = 'ikmat-v1'
 const KO = 'ikmat-ko-v1'
 const AVVIST = 'ikmat-avvist-v1'
+const FLERE = 'ikmat-flere-bilder'
 
-export const S = reactive({ stevner: [], runder: [], arkiv: [], avvik: [], valgtStevne: null, aktiv: null, navn: '' })
+// plass: hvor man var i en påbegynt runde (runde-id → {si, pi}), bare på denne enheten
+export const S = reactive({ stevner: [], runder: [], arkiv: [], avvik: [], valgtStevne: null, aktiv: null, navn: '', plass: {} })
 export const app = reactive({
   modus: sb ? 'sky' : 'lokal', bruker: null, klar: false, online: navigator.onLine,
   ko: [], avvist: [], synker: false, feil: [], sistSynk: null, route: { tab: 'runde' },
   meldinger: [],
+  // kan databasen lagre flere bilder per punkt (0006)? null = ikke sjekket
+  flereBilder: null,
 })
 
 /* ---------- melding (toast) ---------- */
@@ -32,6 +37,7 @@ function lagreLokalt() {
     const kopi = JSON.parse(JSON.stringify(S))
     if (app.modus === 'sky') [...kopi.runder, ...kopi.arkiv].forEach((r) => r.steder.forEach((rs) => Object.values(rs.svar || {}).forEach((a) => {
       if (a.fotoPath && !ventendeFoto.has(a.fotoPath)) a.photo = a.fotoPath
+      ;(a.ekstra || []).forEach((b) => { if (b.fotoPath && !ventendeFoto.has(b.fotoPath)) b.photo = b.fotoPath })
     })))
     localStorage.setItem(CACHE, JSON.stringify(kopi))
     localStorage.setItem(KO, JSON.stringify(app.ko))
@@ -47,6 +53,7 @@ function lesLokalt() {
     if (c) Object.assign(S, c)
     app.ko = JSON.parse(localStorage.getItem(KO) || '[]')
     app.avvist = JSON.parse(localStorage.getItem(AVVIST) || '[]')
+    app.flereBilder = JSON.parse(localStorage.getItem(FLERE) || 'null')
   } catch (e) { /* tom start */ }
 }
 
@@ -125,6 +132,7 @@ export async function forkastAvvist() {
 export async function oppdaterFraSky() {
   if (app.modus !== 'sky' || !app.bruker) return
   await synk()
+  sjekkFlereBilder()
   if (app.ko.length || app.avvist.length) return
   try {
     const d = await hentAlt()
@@ -135,6 +143,17 @@ export async function oppdaterFraSky() {
   } catch (e) {
     if (!erNettfeil(e)) app.feil.unshift({ tid: nowTime(), tekst: 'Henting: ' + (e.message || e) })
   }
+}
+
+/** Er 0006 kjørt? Spør ved hver henting til svaret er ja (da blir det ja). Uten nett gjelder det enheten visste sist. */
+let flereSjekket = false
+async function sjekkFlereBilder() {
+  if (flereSjekket || app.modus !== 'sky' || !app.bruker || !app.online) return
+  const svar = await dbHarFlereBilder()
+  if (svar === null) return
+  if (svar) flereSjekket = true
+  app.flereBilder = svar
+  localStorage.setItem(FLERE, JSON.stringify(svar))
 }
 
 /* ---------- oppstart ---------- */
@@ -257,15 +276,19 @@ export function settSvar(r, rs, i, patch) {
   const a = { ...(rs.svar[i] || {}), ...patch }
   if (patch.photo === undefined && 'photo' in patch) { delete a.photo; delete a.fotoPath }
   rs.svar[i] = a
-  upsert('svar', rad.svar(rs, i, a), `${rs.id}:${i}`)
+  upsert('svar', rad.svar(rs, i, a, app.flereBilder === true), `${rs.id}:${i}`)
 }
 
+/** Nytt bilde for et punkt. Kan databasen flere bilder, legges det til; ellers erstatter det bildet som før. */
+let fotoTeller = 0
 export function settFoto(r, rs, i, dataUrl) {
+  const nytt = { photo: dataUrl }
   if (app.modus === 'sky') {
-    const path = `${r.id}/${rs.id}_${i}_${Date.now()}.jpg`
-    leggIKo({ kind: 'foto', path, data: dataUrl })
-    settSvar(r, rs, i, { photo: dataUrl, fotoPath: path })
-  } else settSvar(r, rs, i, { photo: dataUrl })
+    nytt.fotoPath = `${r.id}/${rs.id}_${i}_${Date.now()}_${++fotoTeller}.jpg`
+    leggIKo({ kind: 'foto', path: nytt.fotoPath, data: dataUrl })
+  }
+  const flere = app.modus !== 'sky' || app.flereBilder === true
+  settSvar(r, rs, i, bildePatch(flere ? [...alleBilder(rs.svar[i]), nytt] : [nytt]))
 }
 
 /** Stedet er ferdig kontrollert: lås svarene for stedet, registrer avvik. */
@@ -295,6 +318,11 @@ export function lasRunde(r) {
 
 /** Historikken føres av databasen (0005). Dette er kopien på enheten: for lokal modus og til den er synkronisert. */
 function loggPaaEnheten(r, hendelse, navn, grunn = '') { r.logg = [...(r.logg || []), { tid: new Date().toISOString(), hendelse, navn, grunn }] }
+
+/** Gå ut av runden uten å låse den: den står åpen og kan fortsettes fra oversikten. */
+export function forlatRunde() { S.aktiv = null }
+/** Fortsett en påbegynt runde (også en som er startet på en annen enhet). */
+export function fortsettRunde(r) { if (r && !r.last) S.aktiv = r.id }
 
 export const finnRunde = (id) => S.runder.find((x) => x.id === id) || S.arkiv.find((x) => x.id === id)
 

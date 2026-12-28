@@ -121,6 +121,23 @@ c.st.slettRunde(r3, { navn: 'Ola', grunn: 'Testrunde' })
 c.st.importerStevne({ id: crypto.randomUUID(), nr: '1', navn: 'Stevne', dager: [], qa: [] }); await c.send()
 sjekk('neuer Planimport: archivierte Runde hängt am neuen Stevne und bleibt gelöscht', db.runde.get(r3.id).stevne_id === c.st.S.stevner[0].id && !!db.runde.get(r3.id).slettet)
 
+/* ---------- 2b · Runde verlassen und weitermachen ---------- */
+console.log('\n2b · Runde verlassen, Übersicht, weitermachen')
+const r4 = c.st.startRunde({ tpl: 'kiosk', dato: '2026-12-28', stevne: null, steder: [sted('E'), sted('F')], kontrollor: 'Test' })
+c.st.settSvar(r4, r4.steder[0], 0, { v: 'ja' })
+c.st.S.plass[r4.id] = { si: 1, pi: 2 }
+c.st.forlatRunde(); await c.send()
+sjekk('verlassen: keine aktive Runde, Runde bleibt offen mit Antwort', c.st.S.aktiv === null && !c.st.finnRunde(r4.id).last && c.st.finnRunde(r4.id).steder[0].svar[0]?.v === 'ja' && db.runde.get(r4.id).last === false)
+c.st.fortsettRunde(c.st.finnRunde(r4.id))
+sjekk('weitermachen: dieselbe Runde ist wieder aktiv', c.st.S.aktiv === r4.id)
+c.st.forlatRunde(); await vent(700)
+const cache4 = JSON.parse(lager.get('ikmat-v1') || '{}')
+sjekk('Stelle in der Runde bleibt auf dem Gerät gespeichert', cache4.plass?.[r4.id]?.si === 1 && cache4.plass?.[r4.id]?.pi === 2, JSON.stringify(cache4.plass))
+c.st.fortsettRunde({ ...c.st.finnRunde(r4.id), last: true })
+sjekk('gesperrte Runde lässt sich nicht fortsetzen', c.st.S.aktiv === null)
+const e = await apparat(FELLES)
+sjekk('anderes Gerät sieht die offene Runde und kann sie fortsetzen', e.st.S.runder.some((r) => r.id === r4.id && !r.last) && (e.st.fortsettRunde(e.st.finnRunde(r4.id)), e.st.S.aktiv === r4.id))
+
 sjekk('Datenbank mit 0005 wird erkannt', (await b.sky.dbHarArkiv()) === true)
 harArkiv = false
 sjekk('Datenbank ohne 0005 wird erkannt', (await b.sky.dbHarArkiv()) === false)

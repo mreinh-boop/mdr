@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { S, app, finnRunde } from '../data/store.js'
 import { rundeNavn } from '../lib/katalog.js'
 import { fmtDate } from '../lib/tid.js'
+import { alleBilder } from '../lib/bilde.js'
 import { vurderTemp, problemer, statusFor } from '../lib/vurdering.js'
 import FotoBilde from '../components/FotoBilde.vue'
 import SlettRunde from '../components/SlettRunde.vue'
@@ -13,7 +14,7 @@ import Historikk from '../components/Historikk.vue'
 const r = computed(() => finnRunde(app.route.r))
 const av = computed(() => r.value?.avvik || S.avvik.filter((a) => a.runde === r.value?.id))
 const temps = (rs) => rs.def.items.map((it, i) => [it, i]).filter(([it]) => it.t === 'temp')
-const bilder = (rs) => Object.values(rs.svar || {}).map((a) => a.photo).filter(Boolean)
+const bilder = (rs) => Object.values(rs.svar || {}).flatMap((a) => alleBilder(a).map((b) => b.photo))
 </script>
 
 <template>
