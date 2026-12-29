@@ -22,12 +22,16 @@ const klasse = computed(() => {
   if (dom.value === 'crit') return 'critq'
   return ''
 })
-/* Rundekort-punkter (valgfri): notat og bilde kan legges til uten at det er krav. */
+// temperatur som ikke kan måles nå (kjøleskap ikke i bruk, ingen burgere i dag …)
+const ia = computed(() => props.it.t === 'temp' && props.svar.v === 'ia')
+/* Rundekort-punkter (valgfri) og «Ikke aktuelt»: notat kan legges til uten at det er krav. */
 const aapneNotat = ref(false)
 const visNotat = computed(() => krav.value.note || props.svar.note || aapneNotat.value)
 const harBilde = computed(() => alleBilder(props.svar).length > 0)
 const visFoto = computed(() => krav.value.photo || harBilde.value || props.it.t === 'photo' || props.it.foto || (props.it.ok && props.svar.v === 'nei'))
-const kanNotat = computed(() => props.it.valgfri && props.it.t !== 'temp' && !visNotat.value && !props.ro)
+// bilde kan tas på alle punkter i sjekklisten (ikke på underfelt, de hører til punktet over)
+const fotoMulig = computed(() => visFoto.value || (!props.ro && !props.it.under && (props.it.t === 'yn' || props.it.t === 'temp')))
+const kanNotat = computed(() => ((props.it.valgfri && props.it.t !== 'temp') || ia.value) && !visNotat.value && !props.ro)
 const iGruppe = computed(() => props.it.under || props.it.hode)
 // iPhone-talltastaturet har ikke minustegn: egen ±-knapp på frysefelt
 const minus = computed(() => props.it.t === 'temp' && props.it.max != null && props.it.max < 0)
@@ -54,11 +58,12 @@ function velg(v) {
     <div v-else-if="it.t === 'temp'" class="flex items-center gap-x-3 gap-y-1 flex-wrap">
       <span v-if="iGruppe" class="feltnavn">{{ it.l }}</span>
       <button v-if="minus && !ro" type="button" class="tall-pm" aria-label="Bytt fortegn" @click="snu">±</button>
-      <input class="inp mono" style="max-width: 110px; font-size: 18px; text-align: right" type="text" inputmode="decimal" :value="svar.v ?? ''" :disabled="ro" :aria-label="it.lang || it.l"
+      <input class="inp mono" style="max-width: 110px; font-size: 18px; text-align: right" type="text" inputmode="decimal" :value="ia ? '' : svar.v ?? ''" :disabled="ro" :aria-label="it.lang || it.l"
         @input="emit('svar', { v: $event.target.value.replace(',', '.').replace(/[^\d.\-−]/g, '').replace('−', '-') })" />
       <span class="mono muted">{{ it.unit || '°C' }}</span>
-      <span v-if="iGruppe && it.krav && !dom" class="muted liten">{{ it.krav }}</span>
+      <span v-if="iGruppe && it.krav && !dom && !ia" class="muted liten">{{ it.krav }}</span>
       <span class="dom" :class="dom">{{ verdictTekst(dom) }}<template v-if="iGruppe && dom && dom !== 'ok' && it.krav"> ({{ it.krav }})</template></span>
+      <button v-if="!ro || ia" type="button" class="chip ia" :aria-pressed="ia" :disabled="ro" @click="emit('svar', { v: ia ? '' : 'ia' })">Ikke aktuelt</button>
     </div>
 
     <label v-if="visNotat" class="felt">
@@ -66,8 +71,8 @@ function velg(v) {
       <BccTextarea :model-value="svar.note || ''" :disabled="ro" rows="2" auto-resize placeholder="Hva er galt, og hva er gjort?" @update:model-value="(v) => emit('svar', { note: v })" />
     </label>
 
-    <div v-if="visFoto || kanNotat" class="foto flex items-center gap-2 flex-wrap">
-      <BildeListe :svar="svar" :ro="ro" :kan="visFoto" @svar="(p) => emit('svar', p)" @foto="(d) => emit('foto', d)" />
+    <div v-if="fotoMulig || kanNotat" class="foto flex items-center gap-2 flex-wrap">
+      <BildeListe :svar="svar" :ro="ro" :kan="fotoMulig" :tekst="visFoto ? 'Ta bilde' : 'Bilde'" :tittel="it.hode || it.l" @svar="(p) => emit('svar', p)" @foto="(d) => emit('foto', d)" />
       <button v-if="kanNotat" class="chip" @click="aapneNotat = true">+ Notat</button>
       <span v-if="krav.photo && !harBilde && it.t !== 'photo'" class="krav">bilde påkrevd</span>
     </div>

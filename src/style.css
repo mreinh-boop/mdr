@@ -44,6 +44,8 @@ h3.tittel { font-family: Archivo, system-ui, sans-serif; font-weight: 700; font-
 .chip { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--a-line); background: var(--a-surface); color: var(--a-muted); cursor: pointer; }
 .chip[aria-pressed='true'] { background: var(--a-brand); border-color: var(--a-brand); color: #fff; }
 .chip small { display: block; font-size: 11px; opacity: .85; }
+.chip.ia[aria-pressed='true'] { background: var(--a-muted); border-color: var(--a-muted); color: #fff; }
+.chip:disabled { cursor: default; }
 .chip.gjort[aria-pressed='false'] { background: var(--a-ok-bg); border-color: var(--a-ok); color: var(--a-ok); }
 .chip small.gjort-tid { font-weight: 700; opacity: 1; }
 
@@ -196,3 +198,22 @@ details > summary { cursor: pointer; }
 .hu-merke.ia { background: var(--a-muted); border-color: var(--a-muted); color: #fff; }
 .hu-fot { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-top: 1px solid var(--a-line); }
 .hu-ok { font: inherit; font-size: 17px; font-weight: 700; padding: 16px; border: 0; border-radius: 12px; background: var(--a-ok); color: #fff; cursor: pointer; }
+
+/* Kameraet i appen (KameraVindu): flere bilder etter hverandre */
+.kamera { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; display: flex; flex-direction: column; }
+.kamera-topp { padding: calc(10px + env(safe-area-inset-top)) 16px 8px; font-size: 14px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kamera-bilde { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+.kamera-blink { position: absolute; inset: 0; background: #fff; opacity: .7; pointer-events: none; }
+.kamera-feil { position: absolute; left: 20px; right: 20px; top: 28%; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center; font-size: 15px; }
+.kamera-bunn { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.kamera-tatt { display: flex; gap: 6px; min-height: 48px; }
+.kamera-tatt img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 2px solid #fff; }
+.kamera-knapper { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: 100%; max-width: 440px; }
+.kamera-utloser { width: 76px; height: 76px; border-radius: 50%; border: 5px solid #fff; background: #fff; box-shadow: inset 0 0 0 3px #000; cursor: pointer; padding: 0; }
+.kamera-utloser:active { transform: scale(.93); }
+.kamera-utloser:disabled { opacity: .35; cursor: default; }
+.kamera-side { justify-self: start; font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, .18); border: 0; border-radius: 999px; padding: 11px 18px; cursor: pointer; }
+.kamera-side.av { opacity: .35; }
+.kamera-ferdig { justify-self: end; background: var(--a-brand); }
+.kamera-hvit { font-size: 15px; font-weight: 600; color: #000; background: #fff; border-radius: 999px; padding: 12px 20px; }
+.kamera-tekst { font-size: 13px; opacity: .85; text-align: center; min-height: 1.2em; }

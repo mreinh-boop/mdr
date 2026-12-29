@@ -20,7 +20,7 @@ function snu() {
     <span class="tall-navn">{{ it.l }}</span>
     <span class="tall-boks">
       <button v-if="minus && !ro" type="button" class="tall-pm" aria-label="Bytt fortegn" @click="snu">±</button>
-      <input type="text" inputmode="decimal" :value="svar.v ?? ''" :disabled="ro" :aria-label="it.lang || it.l" placeholder="–"
+      <input type="text" inputmode="decimal" :value="svar.v === 'ia' ? '' : svar.v ?? ''" :disabled="ro" :aria-label="it.lang || it.l" :placeholder="svar.v === 'ia' ? 'i.a.' : '–'"
         @input="emit('svar', { v: rensTall($event.target.value) })" />
       <i>{{ it.unit || '°C' }}</i>
     </span>

@@ -1,4 +1,4 @@
-// Test: mehrere Bilder je Prüfpunkt (Migration 0006), auch gemischt mit Geräten und Datenbank ohne 0006.
+// Test: mehrere Bilder je Prüfpunkt (Migration 0006), auch gemischt mit Geräten und Datenbank ohne 0006; viele Bilder hintereinander (Kamera in der App); «Ikke aktuelt» bei Temperatur.
 // Aufruf im App-Ordner: node tests/test_bilder.mjs   (braucht kein Supabase und kein Netz)
 import http from 'node:http'
 import path from 'node:path'
@@ -132,6 +132,40 @@ sjekk('alte App hat das erste Bild entfernt: nächstes rückt auf', l1.length ==
 console.log('\n6 · Neustart ohne Netz')
 const d = await apparat(false)
 sjekk('Gerät weiß nach Neustart noch, dass mehrere Bilder gehen', d.st.app.flereBilder === true, String(d.st.app.flereBilder))
+
+/* ---------- 7 · Kamera in der App: viele Bilder schnell hintereinander ---------- */
+console.log('\n7 · fünf Bilder direkt hintereinander (Kamera in der App)')
+const e = await apparat()
+await e.hent()
+const re = e.st.startRunde({ tpl: 'kiosk', dato: '2026-12-29', stevne: null, steder: [sted('E')], kontrollor: 'Test' })
+const rse = re.steder[0]
+for (let n = 1; n <= 5; n++) e.st.settFoto(re, rse, 1, BILD(10 + n))
+const le = e.bilde.alleBilder(rse.svar[1])
+await e.send()
+sjekk('fünf Bilder, fünf Pfade, alle hochgeladen', le.length === 5 && new Set(le.map((x) => x.fotoPath)).size === 5 && le.every((x) => ablage.has(x.fotoPath)) && svarRad(rse, 1).ekstra_foto.length === 4, JSON.stringify(svarRad(rse, 1)))
+sjekk('Bild an einem Ja/Nein-Punkt ohne Pflicht: nichts fehlt', e.vurdering.mangler([{ t: 'yn', l: 'Rent?' }, { t: 'yn', l: 'Ryddig?' }], { 0: { v: 'ja' }, 1: { v: 'ja', ...rse.svar[1] } }).length === 0)
+
+/* ---------- 8 · «Ikke aktuelt» bei Temperatur ---------- */
+console.log('\n8 · «Ikke aktuelt» bei Temperatur')
+const v = e.vurdering
+const kjol = { t: 'temp', l: 'Kjøl', min: -1, max: 4, critMax: 7, krav: '−1 til +4 °C' }
+const burger = { t: 'temp', l: 'Burger steking kjerne', min: 72, krav: '≥ 72 °C' }
+sjekk('keine Bewertung, kein Avvik', v.vurderTemp(kjol, 'ia') === null && v.problemer([kjol, burger], { 0: { v: 'ia' }, 1: { v: 'ia' } }).length === 0)
+sjekk('Pflichtfeld mit «Ikke aktuelt» gilt als beantwortet', v.mangler([kjol], { 0: { v: 'ia' } }).length === 0)
+sjekk('leeres Feld (auch nach Zurücknehmen) fehlt weiter', v.mangler([kjol], { 0: { v: '' } }).length === 1 && v.mangler([kjol], { 0: { v: null } }).length === 1 && v.mangler([kjol], {}).length === 1)
+sjekk('Messwert ersetzt «Ikke aktuelt», Grenzwert gilt wieder', v.vurderTemp(kjol, '9') === 'crit' && v.vurderTemp(burger, '70') === 'crit' && v.vurderTemp(burger, '75') === 'ok')
+const r8 = e.st.startRunde({ tpl: 'kiosk', dato: '2026-12-29', stevne: null, steder: [{ ...sted('Snadder'), mal: { tpl: 'kiosk', id: 'snadder' } }], kontrollor: 'Test' })
+const rs8 = r8.steder[0]
+const items8 = [kjol, burger, { t: 'yn', l: 'Rent?' }]
+rs8.def = { ...rs8.def, items: items8 }
+e.st.settSvar(r8, rs8, 0, { v: '3' }); e.st.settSvar(r8, rs8, 1, { v: 'ia' }); e.st.settSvar(r8, rs8, 1, { note: 'Ingen burgere i dag' }); e.st.settSvar(r8, rs8, 2, { v: 'ja' })
+const avvik8 = e.st.fullforSted(r8, rs8)
+await e.send()
+sjekk('Stelle fertig: OK, kein Avvik', avvik8.length === 0 && v.statusFor(rs8).c === 'ok', JSON.stringify(v.statusFor(rs8)))
+sjekk('Datenbank: verdi «ia» mit Notiz', svarRad(rs8, 1).verdi === 'ia' && svarRad(rs8, 1).notat === 'Ingen burgere i dag', JSON.stringify(svarRad(rs8, 1)))
+const f = await apparat()
+await f.hent()
+sjekk('anderes Gerät liest «Ikke aktuelt»', f.st.S.runder.find((r) => r.id === r8.id)?.steder[0].svar[1]?.v === 'ia')
 
 console.log(`\n${feil ? feil + ' FEHLER' : 'alle Prüfungen bestanden'}`)
 await vs.close(); server.close()

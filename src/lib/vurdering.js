@@ -2,6 +2,7 @@
 import { fmtDate } from './tid.js'
 
 export function vurderTemp(it, v) {
+  // tomt felt eller «Ikke aktuelt» (v = 'ia'): ingen vurdering
   if (v === '' || v == null || isNaN(+v)) return null
   // felt uten grense (bare «notér»): ingen vurdering
   if (it.max == null && it.min == null && it.critMax == null && it.critMin == null) return null
@@ -51,7 +52,7 @@ export function mangler(items, svar) {
     const a = svar[i] || {}
     // «valgfri» (rundekort): punktet kan stå tomt, men avvik krever fortsatt notat/bilde
     if (!it.valgfri && (it.t === 'yn' || it.t === 'crit') && !a.v) m.push(i)
-    if (!it.valgfri && it.t === 'temp' && (a.v === undefined || a.v === '')) m.push(i)
+    if (!it.valgfri && it.t === 'temp' && (a.v == null || a.v === '')) m.push(i)
     const need = kravFor(it, a)
     if (need.note && !(a.note || '').trim()) m.push(i)
     if (need.photo && !a.photo) m.push(i)

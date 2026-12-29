@@ -15,7 +15,8 @@ function svarPdf(it, a) {
   if (it.t === 'yn') return { t: (it.ok ? { ja: 'OK', nei: 'AVVIK', ia: 'Ikke aktuelt' } : { ja: 'Ja', nei: 'Nei', ia: 'Ikke aktuelt' })[a.v] || 'Ikke besvart', lvl: a.v === 'nei' ? 'warn' : a.v ? '' : 'none' }
   if (it.t === 'crit') return { t: { ja: 'JA', nei: 'Nei' }[a.v] || 'Ikke besvart', lvl: a.v === 'ja' ? 'crit' : a.v ? '' : 'none' }
   if (it.t === 'temp') {
-    if (a.v === undefined || a.v === '') return { t: 'Ikke målt', lvl: 'none' }
+    if (a.v == null || a.v === '') return { t: 'Ikke målt', lvl: 'none' }
+    if (a.v === 'ia') return { t: 'Ikke aktuelt', lvl: '' }
     const v = vurderTemp(it, a.v)
     return { t: a.v + ' ' + (it.unit || '°C') + (v === 'ok' ? '  OK' : v === 'warn' ? '  AVVIK' : v === 'crit' ? '  KRITISK' : ''), lvl: v === 'ok' ? '' : v }
   }

@@ -18,7 +18,7 @@ Zwei Betriebsarten:
   - Test dazu (nachgestellte Daten-API, 11 Fälle, kein Supabase nötig): `node tests/test_synk.mjs` im App-Ordner.
   - Test des Imports über mehrere Geräte (Tagesplan + Rundekort in jeder Reihenfolge, wiederholt): `node tests/test_import.mjs` – nimmt die lokalen Kopien in `testdata/_lokal` oder einen Ordner als Argument.
   - Test für Löschen, Archiv, Zurückholen (mehrere Geräte), Rechte Kontrollør / IK-mat-ansvarlig, Tagesstatus und «Dagens steder»: `node tests/test_runder.mjs`.
-  - Test für mehrere Bilder je Punkt (mit und ohne 0006, alte App-Fassung): `node tests/test_bilder.mjs`.
+  - Test für mehrere Bilder je Punkt (mit und ohne 0006, alte App-Fassung, fünf hintereinander) und «Ikke aktuelt» bei Temperatur: `node tests/test_bilder.mjs`.
   - **Schichten hängen am Stevne.** Wird das Stevne gelöscht und danach nur der Tagesplan importiert, sind die Schichten weg, bis die Rundekort-Datei erneut importiert wird. Die Rückfrage vor dem Löschen nennt deshalb die Zahl der Schichten.
 
 ---
@@ -83,6 +83,11 @@ Wenn die Kontrolle in gebuchten Schichten läuft, erzeugt der IK-MAT-Generator z
 - **Prüfen:** Name einmal eintragen (das Gerät merkt ihn), Stelle antippen, Checkliste, «Ferdig – …». Antippen öffnet nur die Checkliste (Entwurf `app.utkast`, `lagUtkast` in `store.js`); gespeichert wird die Prüfung erst mit der ersten Antwort oder dem ersten Bild (`bekreftUtkast`). Wer nur hineinschaut und zurückgeht, hinterlässt nichts und kein «Pågår». Das speichert und sperrt sofort; die Stelle steht dann unter «Ferdig i dag» mit Uhrzeit, Name und OK/Avvik. Antippen zeigt den Bericht, «Igjen» prüft ein zweites Mal (die neueste Prüfung zählt). Zurück ohne «Ferdig» lässt die Prüfung offen («Pågår · Name» in der Liste).
 - **Technisch** ist jede Prüfung eine Runde mit genau einer Stelle (`erEnkel()` in `katalog.js`). Avvik, Bilder, Bericht, Verlauf, Archiv, Rechte und Datenbank sind unverändert; keine Migration. Im PDF teilen sich Einzelprüfungen eines Tages die Seiten.
 - **Ausweg:** Kontrollskift und «Runde med flere steder» stehen eingeklappt unter «Flere steder i én runde eller kontrollskift». Nach BUK3 entfernen, wenn niemand sie braucht.
+
+**Fotos und «Ikke aktuelt» in der Checkliste** (`Sporsmaal.vue`, `BildeListe.vue`, `KameraVindu.vue`).
+- **Foto an jedem Punkt:** Ja/Nein- und Temperaturpunkte haben einen Knopf «📷 Bilde» (freiwillig). Pflichtfotos («Ta bilde», «bilde påkrevd») wie bisher. Unterfelder eines Rundekort-Punkts haben keinen eigenen Knopf, das Foto gehört zum Punkt darüber.
+- **Mehrere Fotos auf einmal:** Der Knopf öffnet die Kamera in der App (`getUserMedia`, braucht https). Jedes Antippen des runden Auslösers speichert sofort ein Bild (`fraVideo` in `bilde.js`, gleiche Größe wie bisher: max. 1024 px, JPEG 0,7), unten erscheinen die Vorschauen, «Ferdig» schließt. «Galleri» wählt mehrere vorhandene Fotos. Grenze bleibt 5 je Punkt. Darf die Seite die Kamera nicht nutzen (abgelehnt, kein Kamera, kein https), zeigt das Fenster «Ta bilde med kameraet» = Telefonkamera wie bisher (ein Bild je Antippen).
+- **«Ikke aktuelt» bei Temperaturen:** Knopf neben dem Zahlenfeld, z. B. Kühlschrank aus, heute keine Burger. Gespeichert als `verdi = 'ia'` (gleiches Wort wie bei Ja/Nein, Spalte ist Text, keine Migration). Zählt als beantwortet, keine Grenzwertprüfung, kein Avvik; Notiz freiwillig («+ Notat»). Eine eingetippte Zahl ersetzt «Ikke aktuelt», nochmal antippen nimmt es zurück. Bericht und PDF zeigen «Ikke aktuelt».
 
 **Was ist heute schon kontrolliert?** Beim Wählen einer freien Runde zeigt jeder Bereich, wie viele Stellen an dem Tag schon gespeichert sind, wann zuletzt und von wem («2 av 6», «✓ Ferdig», «Pågår»). Kontrollierte Stellen sind grün mit Uhrzeit und nicht vorausgewählt (`src/lib/dagstatus.js`).
 

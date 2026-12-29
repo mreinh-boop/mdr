@@ -17,7 +17,7 @@ const visFoto = computed(() => props.alltidFoto || krav.value.photo || alleBilde
     <input v-if="visNotat" class="inp" :value="svar.note || ''" :disabled="ro" :placeholder="krav.note ? 'Notat påkrevd: hva er galt, og hva er gjort?' : 'Notat'" aria-label="Notat"
       @input="emit('svar', { note: $event.target.value })" />
     <div v-if="visFoto" class="foto flex items-center gap-2 flex-wrap">
-      <BildeListe :svar="svar" :ro="ro" kan :pakrevd="krav.photo" :tekst="krav.photo && it.t !== 'photo' ? 'Bilde påkrevd' : fototekst" @svar="(p) => emit('svar', p)" @foto="(d) => emit('foto', d)" />
+      <BildeListe :svar="svar" :ro="ro" kan :tittel="it.hode || it.l" :pakrevd="krav.photo" :tekst="krav.photo && it.t !== 'photo' ? 'Bilde påkrevd' : fototekst" @svar="(p) => emit('svar', p)" @foto="(d) => emit('foto', d)" />
     </div>
   </div>
 </template>

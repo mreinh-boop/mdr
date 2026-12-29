@@ -43,7 +43,7 @@ const bilder = (rs) => Object.values(rs.svar || {}).flatMap((a) => alleBilder(a)
           <tbody>
             <tr v-for="[it, i] in temps(rs)" :key="i" style="border-top: 1px solid var(--a-line)">
               <td class="py-1.5 pr-2">{{ it.lang || it.l }}</td>
-              <td class="mono"><span class="dom" :class="vurderTemp(it, rs.svar[i]?.v)">{{ rs.svar[i]?.v ?? '–' }} {{ it.unit || '°C' }}</span></td>
+              <td class="mono"><span v-if="rs.svar[i]?.v === 'ia'" class="muted">Ikke aktuelt</span><span v-else class="dom" :class="vurderTemp(it, rs.svar[i]?.v)">{{ rs.svar[i]?.v ?? '–' }} {{ it.unit || '°C' }}</span></td>
               <td class="muted">{{ it.krav }}</td>
             </tr>
           </tbody>
